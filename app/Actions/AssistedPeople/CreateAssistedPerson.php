@@ -14,7 +14,7 @@ class CreateAssistedPerson
      * Create a new assisted person for the given team.
      *
      * @param  array{name: string, birth_date?: ?string, phone?: ?string, email?: ?string,
-     *              postal_code?: ?string, street?: ?string, number?: ?string, complement?: ?string,
+     *              receives_notifications?: bool, postal_code?: ?string, street?: ?string, number?: ?string, complement?: ?string,
      *              district?: ?string, city?: ?string, state?: ?string}  $attributes
      */
     public function handle(Team $team, array $attributes): AssistedPerson

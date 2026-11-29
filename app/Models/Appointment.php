@@ -218,6 +218,17 @@ class Appointment extends Model
     }
 
     /**
+     * Determine whether this appointment is still scheduled for the given assisted person: not deleted, not yet
+     * attended nor canceled, and not handed to someone else.
+     */
+    public function isScheduledFor(AssistedPerson $assistedPerson): bool
+    {
+        return ! $this->trashed()
+            && $this->status === AppointmentStatus::Scheduled
+            && $this->assisted_person_id === $assistedPerson->id;
+    }
+
+    /**
      * Determine whether the given user may enter or correct this appointment's record: anyone while it is recent,
      * and afterwards only those allowed to change past records.
      */

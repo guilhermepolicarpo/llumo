@@ -617,3 +617,41 @@ test('the index sorts the assisted people by the clicked column and flips the di
         ->call('sort', 'password')
         ->assertSet('sortBy', 'age');
 });
+
+test('a new assisted person receives notifications unless the member turns them off', function () {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    Livewire::test('pages::assisted-people.create')
+        ->assertSet('receivesNotifications', true)
+        ->set('name', 'Maria Silva')
+        ->call('createAssistedPerson');
+
+    Livewire::test('pages::assisted-people.create')
+        ->set('name', 'João Souza')
+        ->set('receivesNotifications', false)
+        ->call('createAssistedPerson');
+
+    expect($team->assistedPeople()->where('name', 'Maria Silva')->sole()->receives_notifications)->toBeTrue()
+        ->and($team->assistedPeople()->where('name', 'João Souza')->sole()->receives_notifications)->toBeFalse();
+});
+
+test('members can turn notifications back on for an assisted person who unsubscribed', function () {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+    $assistedPerson = AssistedPerson::factory()->for($team)->withoutNotifications()->create();
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    Livewire::test('pages::assisted-people.edit', ['assistedPerson' => $assistedPerson])
+        ->assertSet('receivesNotifications', false)
+        ->set('receivesNotifications', true)
+        ->call('updateAssistedPerson')
+        ->assertHasNoErrors();
+
+    expect($assistedPerson->fresh()->receives_notifications)->toBeTrue();
+});

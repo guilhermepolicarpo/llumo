@@ -13,7 +13,7 @@ trait NormalizesAssistedPersonAttributes
      * Build the assisted person attribute list ready for persistence.
      *
      * @param  array{name: string, birth_date?: ?string, phone?: ?string, email?: ?string,
-     *              postal_code?: ?string, street?: ?string, number?: ?string, complement?: ?string,
+     *              receives_notifications?: bool, postal_code?: ?string, street?: ?string, number?: ?string, complement?: ?string,
      *              district?: ?string, city?: ?string, state?: ?string}  $attributes
      * @return array<string, mixed>
      */
@@ -24,6 +24,7 @@ trait NormalizesAssistedPersonAttributes
             'birth_date' => $this->blankToNull($attributes['birth_date'] ?? null),
             'phone' => Phone::digits($attributes['phone'] ?? null),
             'email' => $this->blankToNull($attributes['email'] ?? null),
+            'receives_notifications' => (bool) ($attributes['receives_notifications'] ?? true),
             'postal_code' => PostalCode::digits($attributes['postal_code'] ?? null),
             'street' => $this->blankToNull($attributes['street'] ?? null),
             'number' => $this->blankToNull($attributes['number'] ?? null),

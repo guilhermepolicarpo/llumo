@@ -27,6 +27,7 @@ new class extends Component
         $this->birthDate = $assistedPerson->birth_date?->format('Y-m-d') ?? '';
         $this->phone = Phone::format($assistedPerson->phone);
         $this->email = $assistedPerson->email ?? '';
+        $this->receivesNotifications = $assistedPerson->receives_notifications;
 
         $this->postalCode = PostalCode::format($assistedPerson->postal_code);
         $this->street = $assistedPerson->street ?? '';

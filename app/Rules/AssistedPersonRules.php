@@ -18,6 +18,7 @@ class AssistedPersonRules
             'birthDate' => static::birthDate(),
             'phone' => static::phone(),
             'email' => static::email(),
+            'receivesNotifications' => static::receivesNotifications(),
             ...AddressRules::all(),
         ];
     }
@@ -60,5 +61,15 @@ class AssistedPersonRules
     public static function email(): array
     {
         return ['nullable', 'string', 'email', 'max:255'];
+    }
+
+    /**
+     * Get the validation rules used to validate whether an assisted person receives notifications.
+     *
+     * @return array<int, ValidationRule|array<mixed>|string>
+     */
+    public static function receivesNotifications(): array
+    {
+        return ['boolean'];
     }
 }

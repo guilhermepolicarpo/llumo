@@ -17,7 +17,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\URL;
 
 /**
  * @property int $id
@@ -26,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $birth_date
  * @property string|null $phone
  * @property string|null $email
+ * @property bool $receives_notifications
  * @property string|null $postal_code
  * @property string|null $street
  * @property string|null $number
@@ -55,6 +59,7 @@ use Illuminate\Support\Carbon;
     'birth_date',
     'phone',
     'email',
+    'receives_notifications',
     'postal_code',
     'street',
     'number',
@@ -66,7 +71,16 @@ use Illuminate\Support\Carbon;
 class AssistedPerson extends Model
 {
     /** @use HasFactory<AssistedPersonFactory> */
-    use HasFactory, HasFormattedAddress, HasFormattedPhone, SoftDeletes;
+    use HasFactory, HasFormattedAddress, HasFormattedPhone, Notifiable, SoftDeletes;
+
+    /**
+     * The model's default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'receives_notifications' => true,
+    ];
 
     /**
      * Get the team this assisted person belongs to.
@@ -135,6 +149,36 @@ class AssistedPerson extends Model
     }
 
     /**
+     * Get the channels this assisted person can be notified through: only those they have contact details for,
+     * and none once they have unsubscribed.
+     *
+     * @return list<string>
+     */
+    public function notificationChannels(): array
+    {
+        return $this->receives_notifications && $this->email ? ['mail'] : [];
+    }
+
+    /**
+     * Route notifications for the mail channel.
+     *
+     * @return array<string, string>
+     */
+    public function routeNotificationForMail(Notification $notification): array
+    {
+        return [$this->email => $this->name];
+    }
+
+    /**
+     * Get the signed link with which this assisted person stops receiving notifications. It never expires, so the
+     * link in an old message keeps working.
+     */
+    public function notificationsUnsubscribeUrl(): string
+    {
+        return URL::signedRoute('notifications.unsubscribe', ['assistedPerson' => $this]);
+    }
+
+    /**
      * Get the assisted person's age in years, based on their birth date.
      *
      * @return Attribute<int|null, never>
@@ -187,6 +231,7 @@ class AssistedPerson extends Model
     {
         return [
             'birth_date' => 'date',
+            'receives_notifications' => 'boolean',
             'state' => BrazilianState::class,
         ];
     }

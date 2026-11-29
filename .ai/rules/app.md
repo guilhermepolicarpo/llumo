@@ -5,8 +5,8 @@ paths:
 
 # App
 
-## No PHP Events/Listeners layer
-This app has no `app/Events` or `app/Listeners` directories. Actions and models call each other directly rather than dispatching custom PHP events. Cross-component communication instead uses Livewire's own `$this->dispatch('name')` paired with `#[On('name')]` listener methods. Don't introduce an events/listeners layer for decoupling here — match the existing direct-call style.
+## Domain events only when a fact has independent reactions
+Cross-component communication between Livewire components uses Livewire's own `$this->dispatch('name')` paired with `#[On('name')]` listener methods, not PHP events. Actions dispatch a domain event (`app/Events/<Area>/`, listeners in `app/Listeners/`, auto-discovered — no manual registration) when a business fact has side effects independent of the action's own job, such as notifying the assisted person, or when those side effects must only run once the transaction commits (implement `ShouldDispatchAfterCommit`). When a reaction is part of the action's own job, call it directly instead of dispatching an event.
 
 ## Dates: CarbonImmutable + now() helper
 `AppServiceProvider` calls `Date::use(CarbonImmutable::class)`, so all date helpers return immutable instances app-wide. Use the `now()`/`today()` helpers for construction rather than `Carbon::now()`/`Carbon::` static calls.
