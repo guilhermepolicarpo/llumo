@@ -24,7 +24,6 @@ trait NormalizesAssistedPersonAttributes
             'birth_date' => $this->blankToNull($attributes['birth_date'] ?? null),
             'phone' => Phone::digits($attributes['phone'] ?? null),
             'email' => $this->blankToNull($attributes['email'] ?? null),
-            'receives_notifications' => (bool) ($attributes['receives_notifications'] ?? true),
             'postal_code' => PostalCode::digits($attributes['postal_code'] ?? null),
             'street' => $this->blankToNull($attributes['street'] ?? null),
             'number' => $this->blankToNull($attributes['number'] ?? null),
@@ -32,6 +31,9 @@ trait NormalizesAssistedPersonAttributes
             'district' => $this->blankToNull($attributes['district'] ?? null),
             'city' => $this->blankToNull($attributes['city'] ?? null),
             'state' => $this->blankToNull($attributes['state'] ?? null),
+            ...array_key_exists('receives_notifications', $attributes)
+                ? ['receives_notifications' => (bool) $attributes['receives_notifications']]
+                : [],
         ];
     }
 }

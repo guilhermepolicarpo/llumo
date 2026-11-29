@@ -11,6 +11,7 @@ use App\Models\Team;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Middleware\SetCacheHeaders;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Rule;
@@ -31,7 +32,7 @@ Route::livewire('notifications/unsubscribe/{assistedPerson}', 'pages::notificati
     ->middleware('signed')
     ->name('notifications.unsubscribe');
 
-Route::post('notifications/unsubscribe/{assistedPerson}', function (AssistedPerson $assistedPerson, UnsubscribeFromNotifications $unsubscribeFromNotifications) {
+Route::post('notifications/unsubscribe/{assistedPerson}', function (AssistedPerson $assistedPerson, UnsubscribeFromNotifications $unsubscribeFromNotifications): Response {
     $unsubscribeFromNotifications->handle($assistedPerson);
 
     return response()->noContent(200);

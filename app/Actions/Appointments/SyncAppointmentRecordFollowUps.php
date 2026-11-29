@@ -4,6 +4,7 @@ namespace App\Actions\Appointments;
 
 use App\Enums\AppointmentMode;
 use App\Enums\AppointmentStatus;
+use App\Events\Appointments\AppointmentCanceled;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
 use App\Models\User;
@@ -69,7 +70,7 @@ class SyncAppointmentRecordFollowUps
         }
 
         if (! $isRequested) {
-            $followUp?->delete();
+            $this->removeFollowUp($followUp);
 
             return null;
         }
@@ -80,7 +81,7 @@ class SyncAppointmentRecordFollowUps
             ->first(['id']);
 
         if ($sameDayAppointment !== null) {
-            $followUp?->delete();
+            $this->removeFollowUp($followUp);
 
             return $sameDayAppointment->id;
         }
@@ -99,6 +100,21 @@ class SyncAppointmentRecordFollowUps
         }
 
         return $this->updateAppointment->handle($followUp, $attributes)->id;
+    }
+
+    /**
+     * Remove a follow-up the record no longer requests, announcing it as canceled since its assisted person may
+     * already have been told it was scheduled.
+     */
+    private function removeFollowUp(?Appointment $followUp): void
+    {
+        if ($followUp === null) {
+            return;
+        }
+
+        $followUp->delete();
+
+        AppointmentCanceled::dispatch($followUp);
     }
 
     /**

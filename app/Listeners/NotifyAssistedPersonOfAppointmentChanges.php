@@ -37,7 +37,11 @@ class NotifyAssistedPersonOfAppointmentChanges
      */
     public function handleAppointmentReassigned(AppointmentReassigned $event): void
     {
-        $event->previous->assistedPerson->notify(new AppointmentCanceledNotification($event->appointment));
+        $event->previous->assistedPerson->notify(new AppointmentCanceledNotification(
+            $event->appointment,
+            $event->previous->scheduled_on,
+            $event->previous->appointmentType->name,
+        ));
         $event->appointment->assistedPerson->notify(new AppointmentScheduledNotification($event->appointment));
     }
 

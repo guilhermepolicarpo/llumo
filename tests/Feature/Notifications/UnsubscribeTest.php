@@ -1,6 +1,9 @@
 <?php
 
 use App\Models\AssistedPerson;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 
 test('opening the unsubscribe link changes nothing until the button is pressed', function () {
@@ -30,10 +33,19 @@ test('an unsigned or tampered unsubscribe link is refused', function (string $me
     expect($other->fresh()->receives_notifications)->toBeTrue();
 })->with(['GET', 'POST']);
 
-test('the one-click unsubscribe from a mail client works without a login or CSRF token', function () {
+test('the one-click unsubscribe from a mail client works without a login and skips the CSRF check', function () {
     $assistedPerson = AssistedPerson::factory()->withEmail()->create();
 
     $this->post($assistedPerson->notificationsUnsubscribeUrl(), ['List-Unsubscribe' => 'One-Click'])->assertOk();
 
-    expect($assistedPerson->fresh()->receives_notifications)->toBeFalse();
+    expect($assistedPerson->fresh()->receives_notifications)->toBeFalse()
+        ->and(Route::getRoutes()->match(Request::create($assistedPerson->notificationsUnsubscribeUrl(), 'POST'))->excludedMiddleware())
+        ->toContain(PreventRequestForgery::class);
+});
+
+test('the unsubscribe page still opens after the center is deleted', function () {
+    $assistedPerson = AssistedPerson::factory()->withEmail()->create();
+    $assistedPerson->team->delete();
+
+    $this->get($assistedPerson->notificationsUnsubscribeUrl())->assertOk();
 });

@@ -150,13 +150,13 @@ class AssistedPerson extends Model
 
     /**
      * Get the channels this assisted person can be notified through: only those they have contact details for,
-     * and none once they have unsubscribed.
+     * and none once they have unsubscribed or were deleted.
      *
      * @return list<string>
      */
     public function notificationChannels(): array
     {
-        return $this->receives_notifications && $this->email ? ['mail'] : [];
+        return ! $this->trashed() && $this->receives_notifications && $this->email ? ['mail'] : [];
     }
 
     /**

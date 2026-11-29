@@ -198,3 +198,67 @@ test('a return scheduled from the record emails the assisted person', function (
 
     Notification::assertSentTo($person, AppointmentScheduledNotification::class, fn (AppointmentScheduledNotification $notification) => $notification->appointment->scheduled_on->toDateString() === '2026-12-15');
 });
+
+test('removing a return from the record emails its cancellation', function () {
+    $person = AssistedPerson::factory()->for($this->team)->withEmail()->create();
+    $appointment = Appointment::factory()->for($this->team)->for($person)->inProgress()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($this->team)->withRecord(),
+        'scheduled_on' => '2026-12-01',
+        'attendant_id' => $this->user,
+    ]);
+    $component = Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
+        ->set('form.mentorId', (string) Mentor::factory()->for($this->team)->create()->id)
+        ->set('form.returnAt', '2026-12-15')
+        ->call('save');
+
+    $component->set('form.returnAt', '')->call('save')->assertHasNoErrors();
+
+    Notification::assertSentTo($person, AppointmentCanceledNotification::class);
+});
+
+test('deleting a scheduled appointment emails its cancellation', function () {
+    $person = AssistedPerson::factory()->for($this->team)->withEmail()->create();
+    $appointment = Appointment::factory()->for($this->team)->for($person)->create(['scheduled_on' => '2026-12-04']);
+
+    Livewire::test('appointments.delete-appointment-modal')
+        ->call('confirmDeleteAppointment', $appointment->id, $appointment->description)
+        ->call('deleteAppointment')
+        ->assertDispatched('appointment-deleted');
+
+    Notification::assertSentTo($person, AppointmentCanceledNotification::class);
+});
+
+test('a deleted assisted person is not emailed', function () {
+    $person = AssistedPerson::factory()->for($this->team)->withEmail()->trashed()->create();
+    $appointment = Appointment::factory()->for($this->team)->for($person)->create(['scheduled_on' => '2026-12-04']);
+
+    Livewire::test('pages::appointments.index')->call('perform', $appointment->id, 'cancel');
+
+    Notification::assertNothingSent();
+});
+
+test('reopening a canceled appointment emails that it is scheduled again', function () {
+    $person = AssistedPerson::factory()->for($this->team)->withEmail()->create();
+    $appointment = Appointment::factory()->for($this->team)->for($person)->canceled()->create(['scheduled_on' => '2026-12-04']);
+
+    Livewire::test('pages::appointments.index')->call('perform', $appointment->id, 'reopen');
+
+    Notification::assertSentTo($person, AppointmentScheduledNotification::class);
+});
+
+test('the person an appointment is taken from is told the date they were booked for', function () {
+    $previous = AssistedPerson::factory()->for($this->team)->withEmail()->create();
+    $next = AssistedPerson::factory()->for($this->team)->create();
+    $appointment = Appointment::factory()->for($this->team)->for($previous)->create(['scheduled_on' => '2026-12-04']);
+
+    Livewire::test('pages::appointments.edit', ['appointment' => $appointment])
+        ->call('selectAssistedPerson', $next->id)
+        ->set('scheduledOn', '2026-12-11')
+        ->call('updateAppointment')
+        ->assertHasNoErrors();
+
+    Notification::assertSentTo($previous, AppointmentCanceledNotification::class, fn (AppointmentCanceledNotification $notification) => str_contains(
+        (string) $notification->toMail($previous)->render(),
+        today()->setDate(2026, 12, 4)->isoFormat('dddd, LL'),
+    ));
+});
