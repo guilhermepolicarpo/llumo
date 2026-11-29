@@ -6,7 +6,6 @@ use App\Enums\AppointmentMode;
 use App\Models\Appointment;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Queue\Attributes\WithoutRelations;
 
 class AppointmentRescheduledNotification extends AppointmentNotification
 {
@@ -14,7 +13,7 @@ class AppointmentRescheduledNotification extends AppointmentNotification
      * Create a new notification instance, with what the appointment was before it changed.
      */
     public function __construct(
-        #[WithoutRelations] Appointment $appointment,
+        Appointment $appointment,
         public CarbonInterface $previousScheduledOn,
         public string $previousAppointmentTypeName,
         public AppointmentMode $previousMode,

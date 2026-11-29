@@ -6,7 +6,6 @@ use App\Models\Appointment;
 use App\Models\AssistedPerson;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Queue\Attributes\WithoutRelations;
 
 class AppointmentCanceledNotification extends AppointmentNotification
 {
@@ -15,7 +14,7 @@ class AppointmentCanceledNotification extends AppointmentNotification
      * appointment's current ones, as when it was handed to someone else and moved in the same edit.
      */
     public function __construct(
-        #[WithoutRelations] Appointment $appointment,
+        Appointment $appointment,
         public ?CarbonInterface $canceledScheduledOn = null,
         public ?string $canceledAppointmentTypeName = null,
     ) {
