@@ -494,6 +494,21 @@ test('the return shortcuts and the removal date move to the next day their type 
         ->assertSet('form.infiltrationRemoveAt', '2026-09-24');
 });
 
+test('the removal date is the first day after the appointment on which its type takes place', function (string $scheduledOn, string $removeAt) {
+    [$component, $appointment, $team] = attendRecordAppointment();
+    $appointment->update(['scheduled_on' => $scheduledOn]);
+    $removalType = AppointmentType::factory()->for($team)->onWeekdays(Weekday::Wednesday, Weekday::Friday)->create();
+
+    $component
+        ->set('form.removalAppointmentTypeId', (string) $removalType->id)
+        ->set('form.infiltrationSite', 'Braço')
+        ->assertSet('form.infiltrationRemoveAt', $removeAt);
+})->with([
+    'on a Monday' => ['2026-11-30', '2026-12-02'],
+    'on a Wednesday' => ['2026-12-02', '2026-12-04'],
+    'on a Friday' => ['2026-12-04', '2026-12-09'],
+]);
+
 test('the removal time follows the time its type has for the chosen day at the center, and is saved with the day', function () {
     [$component, $appointment, $team] = attendRecordAppointment();
     $removalType = AppointmentType::factory()->for($team)->onWeekdays(Weekday::Wednesday, Weekday::Friday)
