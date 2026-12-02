@@ -279,24 +279,25 @@ new class extends Component
 
     /**
      * List the filtered day's appointments that can be printed, within the search and filters, keyed by what prints them:
-     * the sheets of who waits for a record, the list of the open ones without a record, and both together.
+     * the sheets of who waits for a record, the list of the in-person ones, and both together, without repeating those on
+     * both.
      *
      * @return array{sheets: list<int>, list: list<int>, both: list<int>}
      */
     #[Computed]
     public function printIds(): array
     {
-        $printable = fn (AppointmentPrint $print): array => $this->pending || ! $this->filteredDate
+        $printable = fn (Closure $scope): array => $this->pending || ! $this->filteredDate
             ? []
-            : $this->filteredAppointments()->printable($print)->pluck('id')->all();
+            : $scope($this->filteredAppointments())->pluck('id')->all();
 
-        $sheetIds = $printable(AppointmentPrint::Sheets);
-        $listIds = $printable(AppointmentPrint::List);
+        $sheetIds = $printable(fn (HasMany $query) => $query->waitingForRecord());
+        $listIds = $printable(fn (HasMany $query) => $query->inPerson());
 
         return [
             AppointmentPrint::Sheets->value => $sheetIds,
             AppointmentPrint::List->value => $listIds,
-            AppointmentPrint::Both->value => [...$sheetIds, ...$listIds],
+            AppointmentPrint::Both->value => array_values(array_unique([...$sheetIds, ...$listIds])),
         ];
     }
 

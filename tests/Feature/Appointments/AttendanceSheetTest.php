@@ -356,32 +356,58 @@ test('the batch of a team the user does not belong to is forbidden', function ()
         ->assertForbidden();
 });
 
-test('the list prints the open appointments of the day without a record, grouped by type and sorted by name', function () {
+test('the list prints every in-person appointment of the day, whatever its type and status, grouped by type and sorted by name', function () {
     [, $team] = actingAsTeamMember(TeamRole::Owner);
     $removal = AppointmentType::factory()->for($team)->create(['name' => 'Retirada de Infiltração']);
-    $hydrotherapy = AppointmentType::factory()->for($team)->create(['name' => 'Hidroterapia']);
+    $healing = AppointmentType::factory()->for($team)->withRecord()->create(['name' => 'Tratamento de Cura']);
     $person = fn (string $name) => ['assisted_person_id' => AssistedPerson::factory()->for($team)->create(['name' => $name])];
-    $scheduled = Appointment::factory()->for($team)->for($removal)->inPerson()->create(['scheduled_on' => today(), ...$person('Vera Lúcia')]);
-    $waiting = Appointment::factory()->for($team)->for($removal)->waiting()->create($person('Ana Paula'));
-    $inProgress = Appointment::factory()->for($team)->for($hydrotherapy)->inPerson()->inProgress()->create($person('Carlos Mendes'));
-    Appointment::factory()->for($team)->for($removal)->inPerson()->completed()->create();
-    Appointment::factory()->for($team)->for($removal)->noShow()->create(['scheduled_on' => today()]);
-    Appointment::factory()->for($team)->for($removal)->canceled()->create(['scheduled_on' => today()]);
-    Appointment::factory()->for($team)->for($removal)->inPerson()->create(['scheduled_on' => today()->addDay()]);
-    Appointment::factory()->for($team)->waiting()->create(['appointment_type_id' => AppointmentType::factory()->for($team)->withRecord()]);
-    $otherTeam = teamOwnedBy(User::factory()->create());
-    Appointment::factory()->for($otherTeam)->waiting()->create();
+    $inPerson = Appointment::factory()->for($team)->inPerson();
+    $scheduled = $inPerson->for($removal)->create(['scheduled_on' => today(), ...$person('Vera Lúcia')]);
+    $canceled = $inPerson->for($removal)->canceled()->create(['scheduled_on' => today(), ...$person('Bruno Alves')]);
+    $missed = $inPerson->for($removal)->noShow()->create(['scheduled_on' => today(), ...$person('Elisa Rocha')]);
+    $waiting = $inPerson->for($healing)->waiting()->create($person('Ana Paula'));
+    $inProgress = $inPerson->for($healing)->inProgress()->create($person('Carlos Mendes'));
+    $completed = $inPerson->for($healing)->completed()->create(['scheduled_on' => today(), ...$person('Denise Prado')]);
+    Appointment::factory()->for($team)->for($removal)->remote()->create(['scheduled_on' => today()]);
+    Appointment::factory()->for($team)->for($healing)->remote()->inProgress()->create(['scheduled_on' => today()]);
+    $inPerson->for($removal)->create(['scheduled_on' => today()->addDay()]);
+    Appointment::factory()->for(teamOwnedBy(User::factory()->create()))->inPerson()->create(['scheduled_on' => today()]);
 
     $this->get(route('appointments.attendance-sheets', ['current_team' => $team, 'print' => 'list']));
 
-    Pdf::assertRespondedWithPdf(function (PdfBuilder $pdf) use ($scheduled, $waiting, $inProgress) {
+    Pdf::assertRespondedWithPdf(function (PdfBuilder $pdf) use ($scheduled, $canceled, $missed, $waiting, $inProgress, $completed) {
         $listGroups = $pdf->viewData['listGroups']->map(fn ($group) => $group->pluck('id')->all())->all();
 
         expect($listGroups)->toBe([
-            'Hidroterapia' => [$inProgress->id],
-            'Retirada de Infiltração' => [$waiting->id, $scheduled->id],
+            'Retirada de Infiltração' => [$canceled->id, $missed->id, $scheduled->id],
+            'Tratamento de Cura' => [$waiting->id, $inProgress->id, $completed->id],
         ])->and($pdf->viewData['appointments'])->toBeEmpty()
             ->and($pdf->downloadName)->toBe('lista-de-agendamentos-'.today()->format('Y-m-d').'.pdf');
+
+        return true;
+    });
+});
+
+test('the list prints only the selected in-person appointments, grouped by type', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $removal = AppointmentType::factory()->for($team)->create(['name' => 'Retirada de Infiltração']);
+    $healing = AppointmentType::factory()->for($team)->withRecord()->create(['name' => 'Tratamento de Cura']);
+    $selectedRemoval = Appointment::factory()->for($team)->for($removal)->inPerson()->create(['scheduled_on' => today()]);
+    $selectedHealing = Appointment::factory()->for($team)->for($healing)->waiting()->create();
+    Appointment::factory()->for($team)->for($removal)->inPerson()->create(['scheduled_on' => today()]);
+    $selectedRemote = Appointment::factory()->for($team)->for($removal)->remote()->create(['scheduled_on' => today()]);
+
+    $this->get(route('appointments.attendance-sheets', [
+        'current_team' => $team,
+        'print' => 'list',
+        'ids' => [$selectedRemoval->id, $selectedHealing->id, $selectedRemote->id],
+    ]));
+
+    Pdf::assertRespondedWithPdf(function (PdfBuilder $pdf) use ($selectedRemoval, $selectedHealing) {
+        expect($pdf->viewData['listGroups']->map(fn ($group) => $group->pluck('id')->all())->all())->toBe([
+            'Retirada de Infiltração' => [$selectedRemoval->id],
+            'Tratamento de Cura' => [$selectedHealing->id],
+        ]);
 
         return true;
     });
@@ -408,6 +434,7 @@ test('the sheets and the list print together, the list showing each name with th
 
     Pdf::assertRespondedWithPdf(function (PdfBuilder $pdf) use ($sheet) {
         expect($pdf->viewData['appointments']->modelKeys())->toBe([$sheet->id])
+            ->and($pdf->viewData['listGroups']->flatten()->pluck('id'))->toContain($sheet->id)
             ->and($pdf->downloadName)->toBe('fichas-e-lista-2026-11-20.pdf')
             ->and($pdf->getHtml())->toContain('Lista de agendamentos', 'Retirada de Infiltração · 1', 'Vera Lúcia Souza', '46 anos', 'Uberlândia - MG');
 
@@ -429,7 +456,7 @@ test('the appointments list offers to print the sheet of waiting appointments on
 
     Livewire::test('pages::appointments.index')
         ->assertDontSeeHtml('data-test="appointment-print-sheet-menu-item"')
-        ->assertDontSeeHtml('data-test="appointments-print-button"');
+        ->assertDontSee(route('appointments.attendance-sheets', ['current_team' => $team, 'date' => today()->toDateString(), 'print' => 'sheets']));
 
     $scheduled->update(['status' => 'waiting', 'received_at' => now()]);
     $alsoWaiting = Appointment::factory()->for($team)->for($recordType)->waiting()->create();
@@ -442,23 +469,22 @@ test('the appointments list offers to print the sheet of waiting appointments on
             'date' => today()->toDateString(),
             'print' => 'sheets',
             'ids' => [$scheduled->id, $alsoWaiting->id],
-        ]))
-        ->assertDontSeeHtml('data-test="appointments-print-menu"');
+        ]));
 
     expect($component->html())->toMatch('/data-test="appointments-print-count">\s*2\s*</');
 });
 
-test('the appointments list lets only the waiting sheets be picked to print', function () {
+test('the appointments list lets only the waiting sheets and the in-person appointments be picked to print', function () {
     [, $team] = actingAsTeamMember(TeamRole::Owner);
     $recordType = AppointmentType::factory()->for($team)->withRecord()->create();
-    $selected = Appointment::factory()->for($team)->for($recordType)->waiting()->create();
-    Appointment::factory()->for($team)->for($recordType)->waiting()->create();
-    $scheduled = Appointment::factory()->for($team)->for($recordType)->inPerson()->create(['scheduled_on' => today()]);
+    $waiting = Appointment::factory()->for($team)->for($recordType)->waiting()->create();
+    $canceled = Appointment::factory()->for($team)->for($recordType)->inPerson()->canceled()->create(['scheduled_on' => today()]);
+    $remote = Appointment::factory()->for($team)->for($recordType)->remote()->create(['scheduled_on' => today()]);
 
     $component = Livewire::test('pages::appointments.index')
         ->assertSeeHtml('data-test="appointments-select-all-to-print"')
-        ->set('selectedPrintIds', [(string) $selected->id, (string) $scheduled->id])
-        ->assertSet('selectedPrintIds', [(string) $selected->id]);
+        ->set('selectedPrintIds', [(string) $waiting->id, (string) $canceled->id, (string) $remote->id])
+        ->assertSet('selectedPrintIds', [(string) $waiting->id, (string) $canceled->id]);
 
     expect(substr_count($component->html(), 'data-test="appointment-select-to-print"'))->toBe(2);
 });

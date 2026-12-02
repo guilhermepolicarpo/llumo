@@ -349,7 +349,7 @@
         @endunless
     @endforeach
 
-    {{-- The appointments without a sheet to fill, listed by type; the list flows over as many pages as it needs. --}}
+    {{-- The in-person appointments of the day, listed by type; the list flows over as many pages as it needs. --}}
     @if ($listGroups->isNotEmpty())
         <div @class(['page-break' => $appointments->isNotEmpty()])>
             @include('pdf.partials.header', ['badge' => __('Appointment list'), 'date' => $listDate])
