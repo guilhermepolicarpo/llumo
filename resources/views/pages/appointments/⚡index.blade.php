@@ -618,8 +618,10 @@ new class extends Component
                 $mainPrint = $this->printIds['sheets'] !== [] ? AppointmentPrint::Sheets : AppointmentPrint::List;
                 $menuPrints = $this->printIds['sheets'] !== [] && $this->printIds['list'] !== [] ? [AppointmentPrint::List, AppointmentPrint::Both] : [];
             @endphp
-            {{-- Each option prints the picked appointments of its kind, or all of them when none is picked. Ids always go along, since the print follows the filters. --}}
+            {{-- Each option prints the picked appointments of its kind, or all of them when none is picked. Ids always go along, since the print follows the filters.
+                 Alpine keeps its state and bindings across Livewire updates, so the key rebuilds it whenever the printable appointments change. --}}
             <div
+                wire:key="appointments-print-{{ md5(json_encode($this->printIds)) }}"
                 x-data="{
                     idsOf: {{ Js::from($this->printIds) }},
                     ids(print) {
