@@ -74,7 +74,6 @@ Route::prefix('{current_team}')
                 ->with('appointmentType')
                 ->orderBy('received_at');
 
-            // An in-person appointment waiting for a record gets a sheet and a line on the list, so each is queried apart.
             $sheetAppointments = $print->printsSheets() ? $dayAppointments()->waitingForRecord()->get() : new Collection;
             $listedAppointments = $print->printsList() ? $dayAppointments()->inPerson()->get() : new Collection;
 

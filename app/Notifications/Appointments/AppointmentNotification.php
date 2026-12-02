@@ -35,13 +35,21 @@ abstract class AppointmentNotification extends Notification implements ShouldQue
     public function __construct(#[WithoutRelations] public Appointment $appointment) {}
 
     /**
-     * Get the notification's delivery channels, none for an appointment whose date has passed.
+     * Get the notification's delivery channels, none when the date it tells about has passed.
      *
      * @return list<string>
      */
     public function via(AssistedPerson $notifiable): array
     {
-        return $this->appointment->scheduled_on->isBefore(today()) ? [] : $notifiable->notificationChannels();
+        return $this->notifiedDate()->isBefore(today()) ? [] : $notifiable->notificationChannels();
+    }
+
+    /**
+     * Get the date of the appointment the notification tells about.
+     */
+    protected function notifiedDate(): CarbonInterface
+    {
+        return $this->appointment->scheduled_on;
     }
 
     /**

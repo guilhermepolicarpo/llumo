@@ -262,3 +262,28 @@ test('the person an appointment is taken from is told the date they were booked 
         today()->setDate(2026, 12, 4)->isoFormat('dddd, LL'),
     ));
 });
+
+test('reopening a no-show sends nothing, since the person was never told it changed', function () {
+    $person = AssistedPerson::factory()->for($this->team)->withEmail()->create();
+    $appointment = Appointment::factory()->for($this->team)->for($person)->inPerson()->noShow()->create(['scheduled_on' => '2026-12-01']);
+
+    Livewire::test('pages::appointments.index')->call('perform', $appointment->id, 'reopen');
+
+    expect($appointment->fresh()->status)->toBe(AppointmentStatus::Scheduled);
+    Notification::assertNothingSent();
+});
+
+test('the person a past appointment is taken from is not told, even when it moves to a future date as it is handed over', function () {
+    $previous = AssistedPerson::factory()->for($this->team)->withEmail()->create();
+    $next = AssistedPerson::factory()->for($this->team)->withEmail()->create();
+    $appointment = Appointment::factory()->for($this->team)->for($previous)->create(['scheduled_on' => '2026-11-27']);
+
+    Livewire::test('pages::appointments.edit', ['appointment' => $appointment])
+        ->call('selectAssistedPerson', $next->id)
+        ->set('scheduledOn', '2026-12-04')
+        ->call('updateAppointment')
+        ->assertHasNoErrors();
+
+    Notification::assertNotSentTo($previous, AppointmentCanceledNotification::class);
+    Notification::assertSentTo($next, AppointmentScheduledNotification::class);
+});
