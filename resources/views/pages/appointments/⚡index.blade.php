@@ -635,6 +635,10 @@ new class extends Component
                             : this.ids(print).length > 0;
                     },
                     url(print) {
+                        if (! this.available(print)) {
+                            return null;
+                        }
+
                         let url = new URL({{ Js::from(route('appointments.attendance-sheets', $printParams)) }});
                         url.searchParams.set('print', print);
                         this.ids(print).forEach((id) => url.searchParams.append('ids[]', id));

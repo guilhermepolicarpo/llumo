@@ -29,6 +29,14 @@ class AppointmentCanceledNotification extends AppointmentNotification
         return ! $this->appointment->isScheduledFor($notifiable);
     }
 
+    /**
+     * Get the date the person was booked for, which the appointment no longer holds when it moved as it was handed over.
+     */
+    protected function notifiedDate(): CarbonInterface
+    {
+        return $this->canceledScheduledOn ?? $this->appointment->scheduled_on;
+    }
+
     protected function subject(): string
     {
         return __('Your appointment at :teamName was canceled', ['teamName' => $this->appointment->team->name]);
@@ -39,7 +47,7 @@ class AppointmentCanceledNotification extends AppointmentNotification
         return $message
             ->line(__('Your :type appointment on :date was canceled.', [
                 'type' => $this->canceledAppointmentTypeName ?? $this->appointment->appointmentType->name,
-                'date' => static::longDate($this->canceledScheduledOn ?? $this->appointment->scheduled_on),
+                'date' => static::longDate($this->notifiedDate()),
             ]))
             ->line(__('If you would like to schedule another one, please get in touch with the center.'));
     }
