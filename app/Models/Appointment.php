@@ -217,6 +217,17 @@ class Appointment extends Model
     }
 
     /**
+     * Determine whether this appointment is still scheduled for the given assisted person: not deleted, not yet
+     * attended nor canceled, and not handed to someone else.
+     */
+    public function isScheduledFor(AssistedPerson $assistedPerson): bool
+    {
+        return ! $this->trashed()
+            && $this->status === AppointmentStatus::Scheduled
+            && $this->assisted_person_id === $assistedPerson->id;
+    }
+
+    /**
      * Determine whether the given user may enter or correct this appointment's record: anyone while it is recent,
      * and afterwards only those allowed to change past records.
      */
@@ -358,6 +369,17 @@ class Appointment extends Model
     {
         $query->where('status', AppointmentStatus::Waiting)
             ->whereHas('appointmentType', fn (Builder $query) => $query->where('requires_record', true));
+    }
+
+    /**
+     * Scope the query to in-person appointments, of every type and status, the ones printed on the appointment list.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function inPerson(Builder $query): void
+    {
+        $query->whereIn('mode', AppointmentMode::expectingArrival());
     }
 
     /**

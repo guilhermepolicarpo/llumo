@@ -2,13 +2,20 @@
 
 use App\Actions\Appointments\BuildAttendanceSheets;
 use App\Actions\Appointments\BuildRemotePassSheet;
+use App\Actions\AssistedPeople\UnsubscribeFromNotifications;
+use App\Enums\AppointmentPrint;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Models\Appointment;
+use App\Models\AssistedPerson;
 use App\Models\Team;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Middleware\SetCacheHeaders;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\Rule;
 
 // The public site is served from the CDN so the server can scale to zero: it must stay out of the web group, since session cookies prevent caching.
 Route::view('/', 'welcome')
@@ -19,6 +26,20 @@ Route::view('/', 'welcome')
 Route::livewire('onboarding', 'pages::onboarding.index')
     ->middleware(['auth', 'verified'])
     ->name('onboarding');
+
+// Reached from the signed link in a notification, so it needs no login. The page only unsubscribes on a button press,
+// while the POST is the one-click unsubscribe mail clients send (RFC 8058), which carries no CSRF token.
+Route::livewire('notifications/unsubscribe/{assistedPerson}', 'pages::notifications.unsubscribe')
+    ->middleware('signed')
+    ->name('notifications.unsubscribe');
+
+Route::post('notifications/unsubscribe/{assistedPerson}', function (AssistedPerson $assistedPerson, UnsubscribeFromNotifications $unsubscribeFromNotifications): Response {
+    $unsubscribeFromNotifications->handle($assistedPerson);
+
+    return response()->noContent(200);
+})
+    ->middleware('signed')
+    ->withoutMiddleware(PreventRequestForgery::class);
 
 Route::prefix('{current_team}')
     ->middleware(['auth', 'verified', EnsureTeamMembership::class])
@@ -43,18 +64,22 @@ Route::prefix('{current_team}')
                 'date' => ['nullable', 'date_format:Y-m-d'],
                 'ids' => ['nullable', 'array'],
                 'ids.*' => ['integer'],
+                'print' => ['nullable', Rule::enum(AppointmentPrint::class)],
             ]);
 
-            $appointments = $current_team->appointments()
+            $print = $request->enum('print', AppointmentPrint::class) ?? AppointmentPrint::Sheets;
+            $dayAppointments = fn () => $current_team->appointments()
                 ->scheduledOn($request->date('date', 'Y-m-d') ?? today())
-                ->waitingForRecord()
                 ->when($request->array('ids'), fn ($query, array $ids) => $query->whereKey($ids))
-                ->orderBy('received_at')
-                ->get();
+                ->with('appointmentType')
+                ->orderBy('received_at');
 
-            abort_if($appointments->isEmpty(), 404);
+            $sheetAppointments = $print->printsSheets() ? $dayAppointments()->waitingForRecord()->get() : new Collection;
+            $listedAppointments = $print->printsList() ? $dayAppointments()->inPerson()->get() : new Collection;
 
-            return $buildAttendanceSheets->handle($current_team, $appointments);
+            abort_if($sheetAppointments->isEmpty() && $listedAppointments->isEmpty(), 404);
+
+            return $buildAttendanceSheets->handle($current_team, $sheetAppointments, $listedAppointments);
         })->name('appointments.attendance-sheets');
 
         Route::get('appointments/{appointment}/attendance-sheet', function (Team $current_team, Appointment $appointment, BuildAttendanceSheets $buildAttendanceSheets) {

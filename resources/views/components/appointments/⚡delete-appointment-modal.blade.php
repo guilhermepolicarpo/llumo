@@ -1,5 +1,6 @@
 <?php
 
+use App\Events\Appointments\AppointmentCanceled;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -29,6 +30,8 @@ new class extends Component {
         Gate::authorize('delete', $appointment);
 
         $appointment->delete();
+
+        AppointmentCanceled::dispatch($appointment);
 
         Flux::modal('delete-appointment')->close();
 

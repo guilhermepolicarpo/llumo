@@ -141,7 +141,7 @@ trait InteractsWithAppointmentRecordForm
     public function returnDayOccupancy(): ?array
     {
         $returnOn = $this->followUpDay($this->form->returnAt);
-        $returnType = $this->appointmentTypes->firstWhere('id', (int) $this->form->returnAppointmentTypeId);
+        $returnType = $this->appointmentType($this->form->returnAppointmentTypeId);
 
         if ($returnOn === null || $returnType === null) {
             return null;
@@ -166,7 +166,7 @@ trait InteractsWithAppointmentRecordForm
         }
 
         $removeOn = $this->followUpDay($this->form->infiltrationRemoveAt);
-        $removalType = $this->appointmentTypes->firstWhere('id', (int) $this->form->removalAppointmentTypeId);
+        $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
 
         if ($removeOn === null || $removalType === null || $removalType->isOfferedOn($removeOn)) {
             return null;
@@ -194,13 +194,19 @@ trait InteractsWithAppointmentRecordForm
     }
 
     /**
-     * Pre-fill the removal date three days after the appointment once an infiltration site is given,
-     * moved to the next day the removal type takes place.
+     * Pre-fill the removal date once an infiltration site is given: the first day after the appointment on which the
+     * removal type takes place, or three days after the appointment when the type takes place on any day.
      */
     public function updatedFormInfiltrationSite(): void
     {
         if (trim($this->form->infiltrationSite) !== '' && $this->form->infiltrationRemoveAt === '') {
-            $this->form->infiltrationRemoveAt = $this->nextOfferedDayFrom($this->form->removalAppointmentTypeId, $this->appointment->scheduled_on->addDays(3))->toDateString();
+            $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
+
+            $removeOn = $removalType?->hasWeekdays()
+                ? $removalType->nextOfferedDayFrom($this->appointment->scheduled_on->addDay())
+                : $this->appointment->scheduled_on->addDays(3);
+
+            $this->form->infiltrationRemoveAt = $removeOn->toDateString();
             $this->fillFollowUpTimes();
         }
     }
@@ -498,7 +504,7 @@ trait InteractsWithAppointmentRecordForm
 
         $time = match (true) {
             $typedByHand => $current,
-            $applies => $this->appointmentTypes->firstWhere('id', (int) $appointmentTypeId)?->startTimeOn($day),
+            $applies => $this->appointmentType($appointmentTypeId)?->startTimeOn($day),
             default => null,
         };
 
@@ -514,11 +520,19 @@ trait InteractsWithAppointmentRecordForm
     }
 
     /**
+     * Get one of the team's appointment types by the id a form field holds, or null when none is chosen.
+     */
+    private function appointmentType(string $appointmentTypeId): ?AppointmentType
+    {
+        return $this->appointmentTypes->firstWhere('id', (int) $appointmentTypeId);
+    }
+
+    /**
      * Get the first day, starting from the given one, on which the chosen follow-up type takes place.
      */
     private function nextOfferedDayFrom(string $appointmentTypeId, CarbonInterface $date): CarbonInterface
     {
-        return $this->appointmentTypes->firstWhere('id', (int) $appointmentTypeId)?->nextOfferedDayFrom($date) ?? $date;
+        return $this->appointmentType($appointmentTypeId)?->nextOfferedDayFrom($date) ?? $date;
     }
 
     /**

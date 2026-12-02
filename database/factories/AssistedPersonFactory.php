@@ -56,6 +56,16 @@ class AssistedPersonFactory extends Factory
     }
 
     /**
+     * Indicate that the assisted person has unsubscribed from notifications.
+     */
+    public function withoutNotifications(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'receives_notifications' => false,
+        ]);
+    }
+
+    /**
      * Indicate that the assisted person has a full Brazilian address.
      */
     public function withAddress(): static
