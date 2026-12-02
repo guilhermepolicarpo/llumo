@@ -18,8 +18,8 @@ class BuildAttendanceSheets
     /**
      * Build the printable attendance sheets of the given appointments, one front and back A4 sheet each, shown inline.
      * A completed appointment's sheet comes filled in with its record; a blank one prints only the sections, guidances
-     * and passes the team chose to print. The appointments without a sheet to fill follow the sheets as a list, one
-     * group per appointment type.
+     * and passes the team chose to print. The listed appointments, the in-person ones of every type and status, follow
+     * the sheets as a list, one group per appointment type.
      *
      * @param  Collection<int, Appointment>  $appointments
      * @param  Collection<int, Appointment>  $listedAppointments

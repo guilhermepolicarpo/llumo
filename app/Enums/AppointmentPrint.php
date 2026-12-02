@@ -3,8 +3,8 @@
 namespace App\Enums;
 
 /**
- * What the appointments list prints for the day: the attendance sheets of who waits for a record, the list of the open
- * appointments without one, or both in a single PDF.
+ * What the appointments list prints for the day: the attendance sheets of who waits for a record, the list of the
+ * in-person appointments of every type and status, or both in a single PDF.
  */
 enum AppointmentPrint: string
 {
@@ -45,7 +45,7 @@ enum AppointmentPrint: string
     }
 
     /**
-     * Determine whether it prints the list of appointments without a sheet.
+     * Determine whether it prints the list of in-person appointments.
      */
     public function printsList(): bool
     {

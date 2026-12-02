@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureTeamMembership;
 use App\Models\Appointment;
 use App\Models\AssistedPerson;
 use App\Models\Team;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Middleware\SetCacheHeaders;
 use Illuminate\Http\Request;
@@ -66,20 +67,18 @@ Route::prefix('{current_team}')
                 'print' => ['nullable', Rule::enum(AppointmentPrint::class)],
             ]);
 
-            $appointments = $current_team->appointments()
+            $print = $request->enum('print', AppointmentPrint::class) ?? AppointmentPrint::Sheets;
+            $dayAppointments = fn () => $current_team->appointments()
                 ->scheduledOn($request->date('date', 'Y-m-d') ?? today())
-                ->printable($request->enum('print', AppointmentPrint::class) ?? AppointmentPrint::Sheets)
                 ->when($request->array('ids'), fn ($query, array $ids) => $query->whereKey($ids))
                 ->with('appointmentType')
-                ->orderBy('received_at')
-                ->get();
+                ->orderBy('received_at');
 
-            abort_if($appointments->isEmpty(), 404);
+            // An in-person appointment waiting for a record gets a sheet and a line on the list, so each is queried apart.
+            $sheetAppointments = $print->printsSheets() ? $dayAppointments()->waitingForRecord()->get() : new Collection;
+            $listedAppointments = $print->printsList() ? $dayAppointments()->inPerson()->get() : new Collection;
 
-            // Only the appointments waiting for a record are printable with one, so they get the sheets and the rest the list.
-            [$sheetAppointments, $listedAppointments] = $appointments
-                ->partition(fn (Appointment $appointment): bool => $appointment->usesRecord())
-                ->map->values();
+            abort_if($sheetAppointments->isEmpty() && $listedAppointments->isEmpty(), 404);
 
             return $buildAttendanceSheets->handle($current_team, $sheetAppointments, $listedAppointments);
         })->name('appointments.attendance-sheets');

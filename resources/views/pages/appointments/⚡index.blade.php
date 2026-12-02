@@ -279,24 +279,25 @@ new class extends Component
 
     /**
      * List the filtered day's appointments that can be printed, within the search and filters, keyed by what prints them:
-     * the sheets of who waits for a record, the list of the open ones without a record, and both together.
+     * the sheets of who waits for a record, the list of the in-person ones, and both together, without repeating those on
+     * both.
      *
      * @return array{sheets: list<int>, list: list<int>, both: list<int>}
      */
     #[Computed]
     public function printIds(): array
     {
-        $printable = fn (AppointmentPrint $print): array => $this->pending || ! $this->filteredDate
+        $printable = fn (Closure $scope): array => $this->pending || ! $this->filteredDate
             ? []
-            : $this->filteredAppointments()->printable($print)->pluck('id')->all();
+            : $scope($this->filteredAppointments())->pluck('id')->all();
 
-        $sheetIds = $printable(AppointmentPrint::Sheets);
-        $listIds = $printable(AppointmentPrint::List);
+        $sheetIds = $printable(fn (HasMany $query) => $query->waitingForRecord());
+        $listIds = $printable(fn (HasMany $query) => $query->inPerson());
 
         return [
             AppointmentPrint::Sheets->value => $sheetIds,
             AppointmentPrint::List->value => $listIds,
-            AppointmentPrint::Both->value => [...$sheetIds, ...$listIds],
+            AppointmentPrint::Both->value => array_values(array_unique([...$sheetIds, ...$listIds])),
         ];
     }
 
@@ -617,8 +618,10 @@ new class extends Component
                 $mainPrint = $this->printIds['sheets'] !== [] ? AppointmentPrint::Sheets : AppointmentPrint::List;
                 $menuPrints = $this->printIds['sheets'] !== [] && $this->printIds['list'] !== [] ? [AppointmentPrint::List, AppointmentPrint::Both] : [];
             @endphp
-            {{-- Each option prints the picked appointments of its kind, or all of them when none is picked. Ids always go along, since the print follows the filters. --}}
+            {{-- Each option prints the picked appointments of its kind, or all of them when none is picked. Ids always go along, since the print follows the filters.
+                 Alpine keeps its state and bindings across Livewire updates, so the key rebuilds it whenever the printable appointments change. --}}
             <div
+                wire:key="appointments-print-{{ md5(json_encode($this->printIds)) }}"
                 x-data="{
                     idsOf: {{ Js::from($this->printIds) }},
                     ids(print) {
