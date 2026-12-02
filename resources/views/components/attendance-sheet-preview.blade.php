@@ -106,7 +106,7 @@
             </template>
 
             <template x-if="printedEntries('{{ $passes->value }}').length > 0">
-                <div class="mt-1.25 border-b-[0.8px] border-[#141414]">
+                <div class="border-b-[0.8px] border-[#141414]" x-bind:class="printedEntries('{{ $guidances->value }}').length > 0 ? 'mt-1.25' : 'mt-2.25'">
                     <div class="grid grid-cols-[minmax(0,1fr)_38px_45px_45px] items-center border-b-[0.8px] border-[#141414] pb-0.75 text-center text-[5.5px] font-bold text-[#333]">
                         <span class="{{ $label }} text-left">{{ $passes->label() }}</span>
                         <span>{{ __('Qty.') }}</span>

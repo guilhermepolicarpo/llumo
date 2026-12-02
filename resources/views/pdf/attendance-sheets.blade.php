@@ -48,6 +48,7 @@
         .written-notes { margin-top: 1.4mm; white-space: pre-line; }
 
         .passes { margin-top: 2.8mm; border-bottom: 1.1pt solid #141414; }
+        .identification + .passes { margin-top: 5.7mm; }
         .passes th { padding: 0 0 2mm; border-bottom: 1.1pt solid #141414; text-align: center; font-size: 10.6pt; font-weight: bold; color: #333; }
         .passes th.label { text-align: left; }
         .passes td { height: 12.4mm; vertical-align: middle; text-align: center; border-top: 0.7pt solid #bdbdbd; }
@@ -116,7 +117,7 @@
             // title and lines.
             $extraCatalogHeight = ($guidancesHeight - 3 * $guidanceRowHeight) + ($sheetPassTypes->count() - 3) * 12.7;
             $leftOutSectionHeights = [
-                AttendanceSheetSection::Guidances->value => $sheetGuidances->isEmpty() ? 11.3 : 0,
+                AttendanceSheetSection::Guidances->value => $sheetGuidances->isEmpty() ? 8.4 : 0,
                 AttendanceSheetSection::Passes->value => $sheetPassTypes->isEmpty() ? 8.5 : 0,
                 AttendanceSheetSection::Infiltration->value => $sheetHiddenSections->contains(AttendanceSheetSection::Infiltration) ? 28.3 : 0,
                 AttendanceSheetSection::Return->value => $sheetHiddenSections->contains(AttendanceSheetSection::Return) ? 28.3 : 0,
