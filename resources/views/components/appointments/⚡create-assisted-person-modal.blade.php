@@ -54,6 +54,8 @@ new class extends Component {
 
             <x-pages::address-form :states="$this->states" test-prefix="assisted-person" />
 
+            <x-assisted-people.notifications-switch />
+
             <x-slot:footer>
                 <div class="flex justify-end space-x-2 rtl:space-x-reverse">
                     <flux:modal.close>

@@ -1137,7 +1137,7 @@
   "No back": "Sem verso",
   "Turn on “:section” to add this page.": "Ligue “:section” para incluir esta página.",
   "Receive notifications": "Receber notificações",
-  "Appointment confirmations, changes and cancellations are sent to the email above.": "Confirmações, alterações e cancelamentos de atendimentos são enviados para o e-mail acima.",
+  "Appointment confirmations, changes and cancellations are sent to the email provided.": "Confirmações, alterações e cancelamentos de atendimentos são enviados para o e-mail informado.",
   "Stop receiving notifications": "Parar de receber notificações",
   "You will no longer receive notifications": "Você não receberá mais notificações",
   "If you want to receive them again, ask the :teamName Spiritist Center.": "Se quiser voltar a recebê-las, peça ao Centro Espírita :teamName.",

@@ -46,6 +46,8 @@ new class extends Component
 
         <x-pages::address-form :states="$this->states" test-prefix="assisted-person" />
 
+        <x-assisted-people.notifications-switch />
+
         <div class="flex justify-end gap-2">
             <flux:button variant="ghost" :href="route('assisted-people.index')" wire:navigate>
                 {{ __('Cancel') }}
