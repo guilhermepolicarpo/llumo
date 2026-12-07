@@ -696,9 +696,9 @@ new class extends Component
         @endif
     </div>
 
-    <flux:card class="mt-4 scroll-mt-6 px-4 pb-4 [--flux-bleed:1rem]" id="appointments-table">
-        @if ($this->appointments->isNotEmpty())
-            <flux:checkbox.group wire:model="selectedPrintIds">
+    <flux:checkbox.group wire:model="selectedPrintIds" class="mt-4 block">
+        <flux:card class="scroll-mt-6 px-4 pb-4 [--flux-bleed:1rem]" id="appointments-table">
+            @if ($this->appointments->isNotEmpty())
                 <flux:table bleed>
                     <flux:table.columns>
                         @if ($this->printIds['both'] !== [])
@@ -789,38 +789,38 @@ new class extends Component
                         @endforeach
                     </flux:table.rows>
                 </flux:table>
-            </flux:checkbox.group>
 
-            <div class="@container -mx-4 flex flex-wrap items-center justify-center gap-3 border-t border-zinc-800/10 px-4 pt-3 dark:border-white/20">
-                <flux:pagination :paginator="$this->appointments" scroll-to="#appointments-table" class="contents! @container-normal! *:order-2 [&>:first-child]:order-none [&>:first-child]:font-normal @max-[40rem]:[&>:first-child]:w-full @max-[40rem]:[&>:first-child]:text-center" />
+                <div class="@container -mx-4 flex flex-wrap items-center justify-center gap-3 border-t border-zinc-800/10 px-4 pt-3 dark:border-white/20">
+                    <flux:pagination :paginator="$this->appointments" scroll-to="#appointments-table" class="contents! @container-normal! *:order-2 [&>:first-child]:order-none [&>:first-child]:font-normal @max-[40rem]:[&>:first-child]:w-full @max-[40rem]:[&>:first-child]:text-center" />
 
-                <div class="order-1 flex items-center gap-2 @[40rem]:ms-auto">
-                    <flux:text class="whitespace-nowrap text-xs">{{ __('Per page') }}</flux:text>
-                    <flux:select wire:model.live="perPage" size="xs" data-test="appointments-per-page-select">
-                        @foreach ($this::PER_PAGE_OPTIONS as $option)
-                            <flux:select.option :value="$option">{{ $option }}</flux:select.option>
-                        @endforeach
-                    </flux:select>
+                    <div class="order-1 flex items-center gap-2 @[40rem]:ms-auto">
+                        <flux:text class="whitespace-nowrap text-xs">{{ __('Per page') }}</flux:text>
+                        <flux:select wire:model.live="perPage" size="xs" data-test="appointments-per-page-select">
+                            @foreach ($this::PER_PAGE_OPTIONS as $option)
+                                <flux:select.option :value="$option">{{ $option }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
+                    </div>
                 </div>
-            </div>
-        @else
-            <div class="flex flex-col items-center gap-3 pt-8 pb-4">
-                <flux:text class="text-center text-zinc-500 dark:text-zinc-400">
-                    @if ($this->search !== '' || $this->date !== '' || $this->pending || $this->activeFilterCount > 0)
-                        {{ __('No appointments match your filters.') }}
-                    @else
-                        {{ __('No appointments have been scheduled yet.') }}
-                    @endif
-                </flux:text>
+            @else
+                <div class="flex flex-col items-center gap-3 pt-8 pb-4">
+                    <flux:text class="text-center text-zinc-500 dark:text-zinc-400">
+                        @if ($this->search !== '' || $this->date !== '' || $this->pending || $this->activeFilterCount > 0)
+                            {{ __('No appointments match your filters.') }}
+                        @else
+                            {{ __('No appointments have been scheduled yet.') }}
+                        @endif
+                    </flux:text>
 
-                @if ($this->activeFilterCount > 0)
-                    <flux:button size="sm" wire:click="clearFilters" data-test="appointments-empty-clear-filters">
-                        {{ __('Clear filters') }}
-                    </flux:button>
-                @endif
-            </div>
-        @endif
-    </flux:card>
+                    @if ($this->activeFilterCount > 0)
+                        <flux:button size="sm" wire:click="clearFilters" data-test="appointments-empty-clear-filters">
+                            {{ __('Clear filters') }}
+                        </flux:button>
+                    @endif
+                </div>
+            @endif
+        </flux:card>
+    </flux:checkbox.group>
 
     <flux:modal name="appointments-filters" flyout variant="floating" class="flex flex-col md:w-112">
         <x-flyout-layout :more-label="__('More filters')">
