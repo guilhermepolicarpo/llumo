@@ -32,7 +32,11 @@ trait InteractsWithAssistedPersonPicker
     }
 
     /**
-     * Get the assisted people whose name matches the search term, or null when the term is too short to search.
+     * Get the assisted people whose name contains every word of the search term, or null when the term is too
+     * short to search.
+     *
+     * Names starting with the first word come first, then names with a word starting with it, then the rest,
+     * so a first name typed in part is not pushed past the limit by people who only have it as a middle name.
      *
      * @return Collection<int, AssistedPerson>|null
      */
@@ -45,8 +49,14 @@ trait InteractsWithAssistedPersonPicker
             return null;
         }
 
+        $firstWord = strtok(mb_strtolower($search), " \t\n");
+
         return Auth::user()->currentTeam->assistedPeople()
-            ->whereLike('name', "%{$search}%")
+            ->matchingName($search)
+            ->orderByRaw(
+                'case when lower(name) like ? then 0 when lower(name) like ? then 1 else 2 end',
+                ["{$firstWord}%", "% {$firstWord}%"],
+            )
             ->orderBy('name')
             ->limit(10)
             ->get();
