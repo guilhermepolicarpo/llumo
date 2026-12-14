@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\TimeOfDay;
+use App\Concerns\MatchesNameByWords;
 use App\Enums\Weekday;
 use Database\Factories\PassTypeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -38,7 +39,7 @@ use Illuminate\Support\Collection as SupportCollection;
 class PassType extends Model
 {
     /** @use HasFactory<PassTypeFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, MatchesNameByWords, SoftDeletes;
 
     /**
      * The model's default values for attributes, matching the database defaults.

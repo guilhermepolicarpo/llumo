@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\HasFormattedAddress;
 use App\Concerns\HasFormattedPhone;
+use App\Concerns\MatchesNameByWords;
 use App\Enums\AppointmentStatus;
 use App\Enums\BrazilianState;
 use Carbon\CarbonInterface;
@@ -71,7 +72,7 @@ use Illuminate\Support\Facades\URL;
 class AssistedPerson extends Model
 {
     /** @use HasFactory<AssistedPersonFactory> */
-    use HasFactory, HasFormattedAddress, HasFormattedPhone, Notifiable, SoftDeletes;
+    use HasFactory, HasFormattedAddress, HasFormattedPhone, MatchesNameByWords, Notifiable, SoftDeletes;
 
     /**
      * The model's default values for attributes.

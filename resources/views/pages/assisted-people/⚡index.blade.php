@@ -54,7 +54,7 @@ new class extends Component
     public function assistedPeople(): LengthAwarePaginator
     {
         return Auth::user()->currentTeam->assistedPeople()
-            ->when($this->search !== '', fn ($query) => $query->whereLike('name', "%{$this->search}%"))
+            ->when($this->search !== '', fn ($query) => $query->matchingName($this->search))
             ->when($this->sortBy, fn ($query, string $column) => match ($column) {
                 'name' => $query->orderBy('name', $this->sortDirection),
                 'address' => $query->orderBy('city', $this->sortDirection)->orderBy('street', $this->sortDirection),

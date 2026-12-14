@@ -401,6 +401,49 @@ test('assisted person suggestions only list matching people from the current tea
         ->assertDontSee('Maria Oliveira');
 });
 
+test('assisted person suggestions list names starting with the search term first', function () {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+
+    foreach (range(1, 10) as $index) {
+        AssistedPerson::factory()->for($team)->create(['name' => "Anderson Henrique {$index}"]);
+    }
+
+    AssistedPerson::factory()->for($team)->create(['name' => 'Henrique Xavier Sousa']);
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    $component = Livewire::test('pages::appointments.create')
+        ->set('assistedPersonSearch', 'Henri');
+
+    expect($component->get('assistedPersonSuggestions')->first()->name)->toBe('Henrique Xavier Sousa');
+
+    $component->set('assistedPersonSearch', 'henri sousa');
+
+    expect($component->get('assistedPersonSuggestions')->pluck('name')->all())->toBe(['Henrique Xavier Sousa']);
+});
+
+test('assisted person suggestions find accented names as typed and treat wildcards as text', function () {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+
+    AssistedPerson::factory()->for($team)->create(['name' => 'Maria Érica']);
+    AssistedPerson::factory()->for($team)->create(['name' => 'Érica Lima']);
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    $component = Livewire::test('pages::appointments.create')
+        ->set('assistedPersonSearch', 'Éri');
+
+    expect($component->get('assistedPersonSuggestions')->pluck('name')->all())->toBe(['Érica Lima', 'Maria Érica']);
+
+    $component->set('assistedPersonSearch', '%_');
+
+    expect($component->get('assistedPersonSuggestions'))->toBeEmpty();
+});
+
 test('an assisted person from another team cannot be selected', function () {
     $user = User::factory()->create();
     $team = teamOwnedBy($user);

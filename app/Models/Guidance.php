@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\MatchesNameByWords;
 use Database\Factories\GuidanceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -30,7 +31,7 @@ use Illuminate\Support\Carbon;
 class Guidance extends Model
 {
     /** @use HasFactory<GuidanceFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, MatchesNameByWords, SoftDeletes;
 
     /**
      * The model's default values for attributes, matching the database defaults.
