@@ -69,6 +69,17 @@ test('catalog pages list only the current team non-deleted entries filtered by n
         ->assertDontSee('Bezerra de Menezes');
 });
 
+test('catalog pages match every searched word in any order', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+    FluidicRemedy::factory()->for($team)->create(['name' => 'Água fluidificada para o coração']);
+    FluidicRemedy::factory()->for($team)->create(['name' => 'Água fluidificada para dormir']);
+
+    Livewire::test('pages::catalogs.index', ['catalog' => Catalog::FluidicRemedy])
+        ->set('search', 'coração fluid')
+        ->assertSee('Água fluidificada para o coração')
+        ->assertDontSee('Água fluidificada para dormir');
+});
+
 test('members cannot open the catalogs', function () {
     actingAsTeamMember(TeamRole::Member);
 

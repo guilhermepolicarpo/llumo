@@ -4,13 +4,12 @@ namespace App\Models;
 
 use App\Concerns\HasFormattedAddress;
 use App\Concerns\HasFormattedPhone;
+use App\Concerns\MatchesNameByWords;
 use App\Enums\AppointmentStatus;
 use App\Enums\BrazilianState;
 use Carbon\CarbonInterface;
 use Database\Factories\AssistedPersonFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Scope;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -73,7 +72,7 @@ use Illuminate\Support\Facades\URL;
 class AssistedPerson extends Model
 {
     /** @use HasFactory<AssistedPersonFactory> */
-    use HasFactory, HasFormattedAddress, HasFormattedPhone, Notifiable, SoftDeletes;
+    use HasFactory, HasFormattedAddress, HasFormattedPhone, MatchesNameByWords, Notifiable, SoftDeletes;
 
     /**
      * The model's default values for attributes.
@@ -222,19 +221,6 @@ class AssistedPerson extends Model
     protected function contact(): Attribute
     {
         return Attribute::make(get: fn (): ?string => $this->formatted_phone ?? $this->email);
-    }
-
-    /**
-     * Scope the query to people whose name contains every word of the search term, in any order.
-     *
-     * @param  Builder<self>  $query
-     */
-    #[Scope]
-    protected function matchingName(Builder $query, string $search): void
-    {
-        foreach (preg_split('/\s+/', trim($search)) as $word) {
-            $query->whereLike('name', "%{$word}%");
-        }
     }
 
     /**
