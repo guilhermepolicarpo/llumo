@@ -4,6 +4,7 @@ namespace App\Concerns;
 
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 /**
  * Search a model by its name one word at a time, so "henri sousa" finds "Henrique Xavier Sousa".
@@ -47,6 +48,6 @@ trait MatchesNameByWords
      */
     private static function searchWords(string $search): array
     {
-        return preg_split('/\s+/', mb_strtolower(trim($search)));
+        return explode(' ', Str::lower(Str::squish($search)));
     }
 }
