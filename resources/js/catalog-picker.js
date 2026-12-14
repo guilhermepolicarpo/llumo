@@ -80,16 +80,40 @@ export default function registerCatalogPicker(Alpine) {
             this.ensureLoaded();
 
             this.$watch('search', () => {
-                const exactIndex = this.visible.findIndex((option) => option.searchKey === normalize(this.search));
+                const term = this.term;
+                const exactIndex = this.visible.findIndex((option) => option.searchKey === term);
 
                 this.highlighted = exactIndex >= 0 ? exactIndex : 0;
             });
         },
 
+        /**
+         * The options containing every word typed, in any order: those starting with the first word come first,
+         * then those with a word starting with it, then the rest, each group still by name.
+         */
         get matches() {
-            const term = normalize(this.search);
+            const words = this.term.split(/\s+/).filter(Boolean);
 
-            return term === '' ? this.cache.options : this.cache.options.filter((option) => option.searchKey.includes(term));
+            if (words.length === 0) {
+                return this.cache.options;
+            }
+
+            const [firstWord] = words;
+            const groups = [[], [], []];
+
+            this.cache.options
+                .filter(({ searchKey }) => words.every((word) => searchKey.includes(word)))
+                .forEach((option) => {
+                    const group = option.searchKey.startsWith(firstWord) ? 0 : (option.searchKey.includes(` ${firstWord}`) ? 1 : 2);
+
+                    groups[group].push(option);
+                });
+
+            return groups.flat();
+        },
+
+        get term() {
+            return normalize(this.search);
         },
 
         get visible() {
@@ -101,7 +125,7 @@ export default function registerCatalogPicker(Alpine) {
         },
 
         get canCreate() {
-            const term = normalize(this.search);
+            const term = this.term;
 
             return this.cache.loaded && term !== '' && ! this.cache.options.some((option) => option.searchKey === term);
         },

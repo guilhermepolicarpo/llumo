@@ -49,15 +49,9 @@ trait InteractsWithAssistedPersonPicker
             return null;
         }
 
-        $firstWord = strtok(mb_strtolower($search), " \t\n");
-
         return Auth::user()->currentTeam->assistedPeople()
             ->matchingName($search)
-            ->orderByRaw(
-                'case when lower(name) like ? then 0 when lower(name) like ? then 1 else 2 end',
-                ["{$firstWord}%", "% {$firstWord}%"],
-            )
-            ->orderBy('name')
+            ->orderByNameMatch($search)
             ->limit(10)
             ->get();
     }

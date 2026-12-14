@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\MatchesNameByWords;
 use Database\Factories\MentorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,7 +27,7 @@ use Illuminate\Support\Carbon;
 class Mentor extends Model
 {
     /** @use HasFactory<MentorFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, MatchesNameByWords, SoftDeletes;
 
     /**
      * Get the team this mentor belongs to.

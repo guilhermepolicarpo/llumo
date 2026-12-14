@@ -184,7 +184,7 @@ new class extends Component
     public function entries(): LengthAwarePaginator
     {
         return $this->team()->{$this->catalog->relationName()}()
-            ->when($this->search !== '', fn ($query) => $query->whereLike('name', "%{$this->search}%"))
+            ->when($this->search !== '', fn ($query) => $query->matchingName($this->search))
             ->when($this->countsBooks, fn ($query) => $query->withCount('books'))
             ->orderBy('name')
             ->paginate(in_array($this->perPage, self::PER_PAGE_OPTIONS, true) ? $this->perPage : self::PER_PAGE_OPTIONS[0]);
