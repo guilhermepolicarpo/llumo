@@ -149,7 +149,7 @@ new class extends Component
                 default => $query->open(),
             })
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
-                ->whereHas('assistedPerson', fn (Builder $people) => $people->withTrashed()->whereLike('name', "%{$search}%"))
+                ->whereHas('assistedPerson', fn (Builder $people) => $people->withTrashed()->matchingName($search))
                 ->orWhereHas('copy', fn (Builder $copies) => $copies->withTrashed()
                     ->whereHas('book', fn (Builder $books) => $books->withTrashed()->whereLike('title', "%{$search}%"))
                     ->when($code, fn (Builder $copies, int $code) => $copies->orWhere('code', $code)))))

@@ -503,7 +503,7 @@ new class extends Component
         return Auth::user()->currentTeam->appointments()
             ->when($this->search !== '', fn ($query) => $query->whereHas(
                 'assistedPerson',
-                fn ($query) => $query->withTrashed()->whereLike('name', "%{$this->search}%"),
+                fn ($query) => $query->withTrashed()->matchingName($this->search),
             ))
             ->when($this->pending, fn ($query) => $query->pending())
             ->when($this->filteredDate, fn ($query, CarbonInterface $date) => $query->scheduledOn($date))
