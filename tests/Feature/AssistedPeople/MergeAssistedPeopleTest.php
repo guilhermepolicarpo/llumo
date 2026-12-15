@@ -131,6 +131,13 @@ test('members cannot merge registrations nor see the action', function () {
     Livewire::test('pages::assisted-people.show', ['assistedPerson' => $kept])
         ->assertDontSeeHtml('data-test="assisted-person-history-merge-button"');
 
+    Livewire::test('pages::assisted-people.index')
+        ->assertDontSeeHtml('data-test="assisted-person-merge-menu-item"');
+
+    Livewire::test('assisted-people.merge-assisted-person-modal')
+        ->dispatch('open-merge-assisted-person', assistedPersonId: $kept->id)
+        ->assertForbidden();
+
     Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople')
@@ -139,13 +146,16 @@ test('members cannot merge registrations nor see the action', function () {
     expect($duplicate->fresh()->trashed())->toBeFalse();
 });
 
-test('admins see the merge action on the history', function () {
+test('admins see the merge action on the history and in the list', function () {
     [, $team] = actingAsTeamMember(TeamRole::Admin);
 
     $kept = AssistedPerson::factory()->for($team)->create();
 
     Livewire::test('pages::assisted-people.show', ['assistedPerson' => $kept])
         ->assertSeeHtml('data-test="assisted-person-history-merge-button"');
+
+    Livewire::test('pages::assisted-people.index')
+        ->assertSeeHtml('data-test="assisted-person-merge-menu-item"');
 });
 
 test('another team registration cannot be merged in', function () {
@@ -175,21 +185,6 @@ test('the kept registration is not offered as its own duplicate', function () {
     expect($suggestions->pluck('id')->all())->toBe([$duplicate->id]);
 });
 
-test('admins can merge from the list row menu, and members do not see it', function (TeamRole $role, bool $canMerge) {
-    [, $team] = actingAsTeamMember($role);
-
-    AssistedPerson::factory()->for($team)->create();
-
-    $component = Livewire::test('pages::assisted-people.index');
-
-    $canMerge
-        ? $component->assertSeeHtml('data-test="assisted-person-merge-menu-item"')
-        : $component->assertDontSeeHtml('data-test="assisted-person-merge-menu-item"');
-})->with([
-    'admin' => [TeamRole::Admin, true],
-    'member' => [TeamRole::Member, false],
-]);
-
 test('the merge modal opened from the list merges into the chosen row', function () {
     [, $team] = actingAsTeamMember(TeamRole::Admin);
 
@@ -206,14 +201,4 @@ test('the merge modal opened from the list merges into the chosen row', function
 
     expect($appointment->fresh()->assisted_person_id)->toBe($kept->id)
         ->and($duplicate->fresh()->trashed())->toBeTrue();
-});
-
-test('members cannot open the merge modal from the list', function () {
-    [, $team] = actingAsTeamMember(TeamRole::Member);
-
-    $person = AssistedPerson::factory()->for($team)->create();
-
-    Livewire::test('assisted-people.merge-assisted-person-modal')
-        ->dispatch('open-merge-assisted-person', assistedPersonId: $person->id)
-        ->assertForbidden();
 });

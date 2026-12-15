@@ -393,7 +393,7 @@
   "Open the existing registration. Create a new one only if it is someone else.": "Abra o cadastro existente. Crie um novo só se for outra pessoa.",
   "Use this person": "Usar este assistido",
   "Create anyway": "Cadastrar mesmo assim",
-  "If this is a duplicate registration, open the history of the one to keep and use \"Merge duplicate\", so no appointment is lost.": "Se este for um cadastro duplicado, abra o histórico do cadastro que deve ficar e use \"Unificar duplicado\", para nenhum atendimento se perder.",
+  "If this is a duplicate registration, use \"Merge duplicate\" in the menu of the one to keep, so no appointment is lost.": "Se este for um cadastro duplicado, use \"Unificar duplicado\" no menu do cadastro que deve ficar, para nenhum atendimento se perder.",
   "Merge duplicate": "Unificar duplicado",
   "Merge duplicate registration": "Unificar cadastro duplicado",
   "Choose the other registration of :name. Its appointments, records and loans move to this one, which also takes the details it lacks, and the other registration is deleted.": "Escolha o outro cadastro de :name. Os atendimentos, fichas e empréstimos dele passam para este, que também recebe os dados que lhe faltam, e o outro cadastro é excluído.",
