@@ -82,6 +82,15 @@ new class extends Component
     }
 
     /**
+     * Whether the user may merge duplicate registrations, which adds the merge action to each row's menu.
+     */
+    #[Computed]
+    public function canMerge(): bool
+    {
+        return Gate::allows('mergeAny', [AssistedPerson::class, Auth::user()->currentTeam]);
+    }
+
+    /**
      * Summarize the assisted person for the delete confirmation, so it can tell apart two people with similar
      * names: their birth date and phone, and how much history deleting them would hide.
      *
@@ -242,6 +251,16 @@ new class extends Component
                                             <flux:menu.item as="a" href="{{ route('assisted-people.edit', ['assistedPerson' => $person]) }}" wire:navigate icon="pencil" icon:variant="outline" data-test="assisted-person-edit-menu-item">
                                                 {{ __('Edit') }}
                                             </flux:menu.item>
+                                            @if ($this->canMerge)
+                                                <flux:menu.item
+                                                    icon="arrows-pointing-in"
+                                                    icon:variant="outline"
+                                                    wire:click="$dispatch('open-merge-assisted-person', { assistedPersonId: {{ $person->id }} })"
+                                                    data-test="assisted-person-merge-menu-item"
+                                                    >
+                                                    {{ __('Merge duplicate') }}
+                                                </flux:menu.item>
+                                            @endif
                                             <flux:menu.item
                                                 variant="danger"
                                                 icon="trash"
@@ -302,11 +321,11 @@ new class extends Component
                 <flux:callout icon="exclamation-triangle" color="amber">
                     <flux:callout.heading>{{ __('This person has a history') }}</flux:callout.heading>
                     <flux:callout.text>
-                        @can('mergeAny', [AssistedPerson::class, Auth::user()->currentTeam])
+                        @if ($this->canMerge)
                             {{ __('If this is a duplicate registration, open the history of the one to keep and use "Merge duplicate", so no appointment is lost.') }}
                         @else
                             {{ __('If this is a duplicate registration, delete the newer one instead, so the history stays visible.') }}
-                        @endcan
+                        @endif
                     </flux:callout.text>
                 </flux:callout>
             </div>
@@ -321,4 +340,8 @@ new class extends Component
             </div>
         </form>
     </flux:modal>
+
+    @if ($this->canMerge)
+        <livewire:assisted-people.merge-assisted-person-modal />
+    @endif
 </section>
