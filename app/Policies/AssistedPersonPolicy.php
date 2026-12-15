@@ -63,8 +63,15 @@ class AssistedPersonPolicy
      */
     public function merge(User $user, AssistedPerson $assistedPerson): bool
     {
-        return $this->belongsToPersonsTeam($user, $assistedPerson)
-            && $user->hasTeamPermission($assistedPerson->team, TeamPermission::MergeAssistedPeople);
+        return $this->belongsToPersonsTeam($user, $assistedPerson) && $this->mergeAny($user, $assistedPerson->team);
+    }
+
+    /**
+     * Determine whether the user can merge registrations in the team at all, to point them to the merge.
+     */
+    public function mergeAny(User $user, Team $team): bool
+    {
+        return $user->hasTeamPermission($team, TeamPermission::MergeAssistedPeople);
     }
 
     /**

@@ -4,7 +4,6 @@ namespace App\Actions\AssistedPeople;
 
 use App\Models\Appointment;
 use App\Models\AssistedPerson;
-use App\Models\BookLoan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -44,8 +43,8 @@ class MergeAssistedPeople
         DB::transaction(function () use ($kept, $duplicate): void {
             $this->ensureNoSameDayAppointments($kept, $duplicate);
 
-            Appointment::query()->where('assisted_person_id', $duplicate->id)->update(['assisted_person_id' => $kept->id]);
-            BookLoan::query()->where('assisted_person_id', $duplicate->id)->update(['assisted_person_id' => $kept->id]);
+            $duplicate->appointments()->update(['assisted_person_id' => $kept->id]);
+            $duplicate->bookLoans()->update(['assisted_person_id' => $kept->id]);
 
             foreach (self::PERSONAL_FIELDS as $field) {
                 if ($kept->getAttribute($field) === null) {
@@ -72,14 +71,13 @@ class MergeAssistedPeople
      */
     private function ensureNoSameDayAppointments(AssistedPerson $kept, AssistedPerson $duplicate): void
     {
-        $sameDays = Appointment::query()
-            ->where('assisted_person_id', $duplicate->id)
+        $keptDays = $kept->appointments()->takingPlace()->get()->map($this->typeAndDay(...));
+
+        $sameDays = $duplicate->appointments()
             ->takingPlace()
             ->orderBy('scheduled_on')
             ->get()
-            ->filter(fn (Appointment $appointment): bool => Appointment::query()
-                ->sameDayAs($kept->id, $appointment->appointment_type_id, $appointment->scheduled_on)
-                ->exists())
+            ->filter(fn (Appointment $appointment): bool => $keptDays->contains($this->typeAndDay($appointment)))
             ->map(fn (Appointment $appointment): string => $appointment->scheduled_on->format('d/m/Y'))
             ->unique();
 
@@ -90,5 +88,13 @@ class MergeAssistedPeople
                 ]),
             ]);
         }
+    }
+
+    /**
+     * Get the key two appointments share when a person may have only one of them: same type, same day.
+     */
+    private function typeAndDay(Appointment $appointment): string
+    {
+        return $appointment->appointment_type_id.'|'.$appointment->scheduled_on->toDateString();
     }
 }

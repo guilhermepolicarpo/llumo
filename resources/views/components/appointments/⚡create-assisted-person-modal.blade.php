@@ -4,11 +4,7 @@ use App\Actions\AssistedPeople\CreateAssistedPerson;
 use App\Actions\AssistedPeople\FindPossibleDuplicates;
 use App\Concerns\InteractsWithAddressForm;
 use App\Concerns\InteractsWithAssistedPersonForm;
-use App\Models\AssistedPerson;
-use App\Rules\AssistedPersonRules;
 use Flux\Flux;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -27,17 +23,11 @@ new class extends Component {
 
     public function createAssistedPerson(CreateAssistedPerson $createAssistedPerson, FindPossibleDuplicates $findPossibleDuplicates, bool $createAnyway = false): void
     {
-        $team = Auth::user()->currentTeam;
+        $assistedPerson = $this->storeAssistedPerson($createAssistedPerson, $findPossibleDuplicates, $createAnyway);
 
-        Gate::authorize('create', [AssistedPerson::class, $team]);
-
-        $validated = $this->validate(AssistedPersonRules::all());
-
-        if ($this->hasPossibleDuplicates($findPossibleDuplicates, $team, $validated, $createAnyway)) {
+        if (! $assistedPerson) {
             return;
         }
-
-        $assistedPerson = $createAssistedPerson->handle($team, $this->assistedPersonAttributes($validated));
 
         Flux::modal('create-assisted-person')->close();
 
@@ -69,11 +59,7 @@ new class extends Component {
                         <flux:modal.close>
                             <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
                         </flux:modal.close>
-                        @if ($possibleDuplicates)
-                            <flux:button variant="primary" wire:click="createAssistedPerson(true)" wire:loading.attr="disabled" data-test="assisted-person-create-anyway-button">{{ __('Create anyway') }}</flux:button>
-                        @else
-                            <flux:button variant="primary" type="submit" wire:loading.attr="disabled" data-test="assisted-person-save-button">{{ __('Register assisted person') }}</flux:button>
-                        @endif
+                        <x-assisted-people.register-button :duplicates="$possibleDuplicates" />
                     </div>
                 </div>
             </x-slot:footer>

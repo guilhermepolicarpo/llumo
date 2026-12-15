@@ -2,7 +2,6 @@
 
 use App\Actions\AssistedPeople\MergeAssistedPeople;
 use App\Concerns\InteractsWithAssistedPersonPicker;
-use App\Enums\AppointmentStatus;
 use App\Models\AssistedPerson;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -45,20 +44,14 @@ new class extends Component {
      */
     public function summary(AssistedPerson $person): array
     {
-        $completedCount = $person->appointments()->where('status', AppointmentStatus::Completed)->count();
-        $upcomingCount = $person->appointments()->upcoming()->takingPlace()->count();
+        $person->loadCount(['completedAppointments', 'appointments as upcoming_appointments_count' => fn ($query) => $query->upcoming()]);
 
         return [
             'name' => $person->name,
-            'details' => array_values(array_filter([
-                $person->birth_date ? __('Born on :date', ['date' => $person->birth_date->format('d/m/Y')]) : null,
-                $person->formatted_phone,
-                $person->email,
-                $person->address_summary,
-            ])),
+            'details' => array_values(array_filter([$person->identifying_details, $person->email, $person->address_summary])),
             'history' => collect([
-                trans_choice('{0} No completed appointments|{1} :count completed appointment|[2,*] :count completed appointments', $completedCount),
-                $upcomingCount > 0 ? trans_choice(':count upcoming appointment|:count upcoming appointments', $upcomingCount) : null,
+                $person->completed_appointments_summary,
+                $person->upcoming_appointments_count > 0 ? trans_choice(':count upcoming appointment|:count upcoming appointments', $person->upcoming_appointments_count) : null,
             ])->filter()->implode(' · '),
         ];
     }

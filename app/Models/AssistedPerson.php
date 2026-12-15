@@ -49,8 +49,12 @@ use Illuminate\Support\Facades\URL;
  * @property-read string|null $formatted_age
  * @property-read string|null $formatted_phone
  * @property-read string|null $contact
+ * @property-read string $identifying_details
+ * @property-read string $completed_appointments_summary
+ * @property-read int|null $completed_appointments_count
  * @property-read Team $team
  * @property-read Collection<int, Appointment> $appointments
+ * @property-read Collection<int, Appointment> $completedAppointments
  * @property-read Collection<int, AppointmentRecord> $appointmentRecords
  * @property-read Collection<int, BookLoan> $bookLoans
  */
@@ -104,6 +108,16 @@ class AssistedPerson extends Model
     }
 
     /**
+     * Get the appointments this assisted person attended.
+     *
+     * @return HasMany<Appointment, $this>
+     */
+    public function completedAppointments(): HasMany
+    {
+        return $this->appointments()->where('status', AppointmentStatus::Completed);
+    }
+
+    /**
      * Get the books lent to this assisted person.
      *
      * @return HasMany<BookLoan, $this>
@@ -118,8 +132,7 @@ class AssistedPerson extends Model
      */
     public function lastVisitBefore(CarbonInterface $date): ?Carbon
     {
-        $lastVisitOn = $this->appointments()
-            ->where('status', AppointmentStatus::Completed)
+        $lastVisitOn = $this->completedAppointments()
             ->where('scheduled_on', '<', $date->toDateString())
             ->max('scheduled_on');
 
@@ -211,6 +224,34 @@ class AssistedPerson extends Model
 
             return trans_choice(':count month|:count months', $months);
         });
+    }
+
+    /**
+     * Get the birth date and phone that tell this person apart from others with a similar name, as in
+     * "Born on 30/01/1992 · (34) 99963-2130".
+     *
+     * @return Attribute<string, never>
+     */
+    protected function identifyingDetails(): Attribute
+    {
+        return Attribute::make(get: fn (): string => collect([
+            $this->birth_date ? __('Born on :date', ['date' => $this->birth_date->format('d/m/Y')]) : null,
+            $this->formatted_phone,
+        ])->filter()->implode(' · '));
+    }
+
+    /**
+     * Get how many appointments the person attended, as in "5 completed appointments", from the count loaded
+     * with withCount('completedAppointments').
+     *
+     * @return Attribute<string, never>
+     */
+    protected function completedAppointmentsSummary(): Attribute
+    {
+        return Attribute::make(get: fn (): string => trans_choice(
+            '{0} No completed appointments|{1} :count completed appointment|[2,*] :count completed appointments',
+            (int) $this->completed_appointments_count,
+        ));
     }
 
     /**
