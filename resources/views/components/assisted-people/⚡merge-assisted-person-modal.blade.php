@@ -20,12 +20,27 @@ new class extends Component {
     public ?int $keptAssistedPersonId = null;
 
     /**
+     * Whether the modal is open, bound to it so the browser opens it without a request.
+     */
+    public bool $open = false;
+
+    /**
      * Get the kept registration, among the current team's.
      */
     #[Computed]
     public function keptAssistedPerson(): ?AssistedPerson
     {
         return $this->keptAssistedPersonId === null ? null : Auth::user()->currentTeam->assistedPeople()->find($this->keptAssistedPersonId);
+    }
+
+    /**
+     * Clear the chosen duplicate, the search and any error once the modal closes, so it opens clean next time.
+     */
+    public function resetMergeForm(): void
+    {
+        $this->resetValidation();
+        $this->clearAssistedPerson();
+        $this->reset('assistedPersonSearch');
     }
 
     /**
@@ -80,16 +95,14 @@ new class extends Component {
 }; ?>
 
 <div
-    x-data="{ keptName: {{ \Illuminate\Support\Js::from($this->keptAssistedPerson?->name) }} }"
+    x-data="{ keptName: null }"
     x-on:open-merge-assisted-person.window="
         keptName = $event.detail.name;
         $wire.keptAssistedPersonId = $event.detail.id;
-        $wire.assistedPersonId = null;
-        $wire.assistedPersonSearch = '';
-        $flux.modal('merge-assisted-person').show();
+        $wire.open = true;
     "
 >
-    <flux:modal name="merge-assisted-person" flyout variant="floating" class="flex flex-col md:w-xl">
+    <flux:modal wire:model.self="open" @close="resetMergeForm" name="merge-assisted-person" flyout variant="floating" class="flex flex-col md:w-xl">
         <form wire:submit="mergeAssistedPeople" class="flex min-h-0 flex-1 flex-col">
             <x-flyout-layout>
                 <div class="pe-8">

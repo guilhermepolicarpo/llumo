@@ -525,8 +525,10 @@ test('members can delete an assisted person', function () {
     $user->switchTeam($team);
 
     Livewire::test('pages::assisted-people.index')
+        ->set('confirmingDeletion', true)
         ->call('deleteAssistedPerson', $assistedPerson->id)
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertSet('confirmingDeletion', false);
 
     $this->assertSoftDeleted('assisted_people', ['id' => $assistedPerson->id]);
 });

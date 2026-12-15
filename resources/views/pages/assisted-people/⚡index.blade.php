@@ -47,6 +47,11 @@ new class extends Component
     #[Locked]
     public bool $canMerge = false;
 
+    /**
+     * Whether the delete confirmation is open, bound to it so the browser opens it without a request.
+     */
+    public bool $confirmingDeletion = false;
+
     public function mount(): void
     {
         Gate::authorize('viewAny', [AssistedPerson::class, Auth::user()->currentTeam]);
@@ -131,7 +136,7 @@ new class extends Component
 
         $assistedPerson->delete();
 
-        Flux::modal('delete-assisted-person')->close();
+        $this->confirmingDeletion = false;
 
         Flux::toast(variant: 'success', text: __('Assisted person deleted.'));
     }
@@ -266,7 +271,7 @@ new class extends Component
                                                 variant="danger"
                                                 icon="trash"
                                                 icon:variant="outline"
-                                                x-on:click="deleting = {{ \Illuminate\Support\Js::from($this->deletionSummary($person)) }}; $flux.modal('delete-assisted-person').show()"
+                                                x-on:click="deleting = {{ \Illuminate\Support\Js::from($this->deletionSummary($person)) }}; $wire.confirmingDeletion = true"
                                                 data-test="assisted-person-delete-menu-item"
                                                 >
                                                 {{ __('Delete') }}
@@ -305,7 +310,7 @@ new class extends Component
         @endif
     </flux:card>
 
-    <flux:modal name="delete-assisted-person" focusable class="max-w-lg">
+    <flux:modal wire:model.self="confirmingDeletion" name="delete-assisted-person" focusable class="max-w-lg">
         <form wire:submit="deleteAssistedPerson(deleting.id)" class="space-y-6">
             <div>
                 <flux:heading size="lg">{{ __('Delete assisted person') }}</flux:heading>
