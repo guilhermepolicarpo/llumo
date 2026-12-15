@@ -310,7 +310,7 @@ new class extends Component
         @endif
     </flux:card>
 
-    <flux:modal wire:model.self="confirmingDeletion" name="delete-assisted-person" focusable class="max-w-lg">
+    <flux:modal wire:model.self="confirmingDeletion" focusable class="max-w-lg">
         <form wire:submit="deleteAssistedPerson(deleting.id)" class="space-y-6">
             <div>
                 <flux:heading size="lg">{{ __('Delete assisted person') }}</flux:heading>
