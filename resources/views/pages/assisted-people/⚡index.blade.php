@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Session;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -39,9 +40,18 @@ new class extends Component
     #[Session('assisted-people-per-page')]
     public int $perPage = 5;
 
+    /**
+     * Whether the user may merge duplicate registrations, which adds the merge action to each row's menu. Worked
+     * out once: opening and merging authorize again on the server.
+     */
+    #[Locked]
+    public bool $canMerge = false;
+
     public function mount(): void
     {
         Gate::authorize('viewAny', [AssistedPerson::class, Auth::user()->currentTeam]);
+
+        $this->canMerge = Gate::allows('mergeAny', [AssistedPerson::class, Auth::user()->currentTeam]);
     }
 
     public function updatedSearch(): void
@@ -79,15 +89,6 @@ new class extends Component
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->paginate(in_array($this->perPage, self::PER_PAGE_OPTIONS, true) ? $this->perPage : self::PER_PAGE_OPTIONS[0]);
-    }
-
-    /**
-     * Whether the user may merge duplicate registrations, which adds the merge action to each row's menu.
-     */
-    #[Computed]
-    public function canMerge(): bool
-    {
-        return Gate::allows('mergeAny', [AssistedPerson::class, Auth::user()->currentTeam]);
     }
 
     /**
@@ -251,7 +252,7 @@ new class extends Component
                                             <flux:menu.item as="a" href="{{ route('assisted-people.edit', ['assistedPerson' => $person]) }}" wire:navigate icon="pencil" icon:variant="outline" data-test="assisted-person-edit-menu-item">
                                                 {{ __('Edit') }}
                                             </flux:menu.item>
-                                            @if ($this->canMerge)
+                                            @if ($canMerge)
                                                 <flux:menu.item
                                                     icon="arrows-pointing-in"
                                                     icon:variant="outline"
@@ -321,8 +322,8 @@ new class extends Component
                 <flux:callout icon="exclamation-triangle" color="amber">
                     <flux:callout.heading>{{ __('This person has a history') }}</flux:callout.heading>
                     <flux:callout.text>
-                        @if ($this->canMerge)
-                            {{ __('If this is a duplicate registration, open the history of the one to keep and use "Merge duplicate", so no appointment is lost.') }}
+                        @if ($canMerge)
+                            {{ __('If this is a duplicate registration, use "Merge duplicate" in the menu of the one to keep, so no appointment is lost.') }}
                         @else
                             {{ __('If this is a duplicate registration, delete the newer one instead, so the history stays visible.') }}
                         @endif
@@ -341,7 +342,7 @@ new class extends Component
         </form>
     </flux:modal>
 
-    @if ($this->canMerge)
+    @if ($canMerge)
         <livewire:assisted-people.merge-assisted-person-modal />
     @endif
 </section>
