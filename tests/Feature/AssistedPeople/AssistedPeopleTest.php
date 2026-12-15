@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\AppointmentStatus;
+use App\Models\Appointment;
 use App\Models\AssistedPerson;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
@@ -522,10 +524,9 @@ test('members can delete an assisted person', function () {
     $this->actingAs($user);
     $user->switchTeam($team);
 
-    Livewire::test('pages::assisted-people.delete-assisted-person-modal')
-        ->call('confirmDeleteAssistedPerson', $assistedPerson->id, $assistedPerson->name)
-        ->call('deleteAssistedPerson')
-        ->assertDispatched('assisted-person-deleted');
+    Livewire::test('pages::assisted-people.index')
+        ->call('deleteAssistedPerson', $assistedPerson->id)
+        ->assertHasNoErrors();
 
     $this->assertSoftDeleted('assisted_people', ['id' => $assistedPerson->id]);
 });
@@ -539,11 +540,9 @@ test('deleting an assisted person removes it from the index', function () {
     $this->actingAs($user);
     $user->switchTeam($team);
 
-    Livewire::test('pages::assisted-people.delete-assisted-person-modal')
-        ->call('confirmDeleteAssistedPerson', $assistedPerson->id, $assistedPerson->name)
-        ->call('deleteAssistedPerson');
-
     Livewire::test('pages::assisted-people.index')
+        ->assertSee('Maria Silva')
+        ->call('deleteAssistedPerson', $assistedPerson->id)
         ->assertDontSee('Maria Silva');
 });
 
@@ -558,12 +557,56 @@ test('members cannot delete another team assisted person', function () {
     $this->actingAs($outsider);
     $outsider->switchTeam($outsiderTeam);
 
-    Livewire::test('pages::assisted-people.delete-assisted-person-modal')
-        ->call('confirmDeleteAssistedPerson', $assistedPerson->id, $assistedPerson->name)
-        ->call('deleteAssistedPerson')
+    Livewire::test('pages::assisted-people.index')
+        ->call('deleteAssistedPerson', $assistedPerson->id)
         ->assertNotFound();
 
     expect($assistedPerson->fresh()->trashed())->toBeFalse();
+});
+
+test('the delete confirmation tells apart people with a history from new registrations', function () {
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(11, 6));
+
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+
+    $withHistory = AssistedPerson::factory()->for($team)->create(['name' => 'Priscilla Xavier', 'birth_date' => '1992-01-30']);
+    $newRegistration = AssistedPerson::factory()->for($team)->create(['name' => 'Priscila Xavier']);
+
+    Appointment::factory()->for($team)->for($withHistory)->create(['scheduled_on' => '2025-08-11', 'status' => AppointmentStatus::Completed]);
+    Appointment::factory()->for($team)->for($withHistory)->create(['scheduled_on' => '2026-02-02', 'status' => AppointmentStatus::Completed]);
+    Appointment::factory()->for($team)->for($withHistory)->create(['scheduled_on' => '2025-09-01', 'status' => AppointmentStatus::NoShow]);
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    $component = Livewire::test('pages::assisted-people.index');
+    $summaries = collect($component->instance()->assistedPeople->items())
+        ->mapWithKeys(fn (AssistedPerson $person) => [$person->id => $component->instance()->deletionSummary($person)]);
+
+    expect($summaries[$withHistory->id])
+        ->history->toBe('2 atendimentos concluídos, o último em 02/02/2026')
+        ->details->toBe('Nascido(a) em 30/01/1992')
+        ->hasHistory->toBeTrue()
+        ->and($summaries[$newRegistration->id])
+        ->history->toBe('Nenhum atendimento concluído. Cadastrado em 14/12/2026 às 11:06.')
+        ->hasHistory->toBeFalse();
+});
+
+test('deleting an assisted person keeps their appointments', function () {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+
+    $assistedPerson = AssistedPerson::factory()->for($team)->create();
+    $appointment = Appointment::factory()->for($team)->for($assistedPerson)->create();
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    Livewire::test('pages::assisted-people.index')
+        ->call('deleteAssistedPerson', $assistedPerson->id);
+
+    expect($appointment->fresh())->not->toBeNull();
 });
 
 test('the postal code lookup fills the blank address fields', function () {
