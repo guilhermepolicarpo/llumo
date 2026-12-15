@@ -698,3 +698,63 @@ test('members can turn notifications back on for an assisted person who unsubscr
 
     expect($assistedPerson->fresh()->receives_notifications)->toBeTrue();
 });
+
+test('the deleted filter lists only the deleted assisted people', function () {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+
+    AssistedPerson::factory()->for($team)->create(['name' => 'Maria Silva']);
+    AssistedPerson::factory()->for($team)->create(['name' => 'Joana Souza'])->delete();
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    Livewire::test('pages::assisted-people.index')
+        ->assertSee('Maria Silva')
+        ->assertDontSee('Joana Souza')
+        ->set('showDeleted', true)
+        ->assertSee('Joana Souza')
+        ->assertSee('Excluído em')
+        ->assertDontSee('Maria Silva');
+});
+
+test('members can restore a deleted assisted person with their appointments', function () {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+
+    $assistedPerson = AssistedPerson::factory()->for($team)->create(['name' => 'Maria Silva']);
+    $appointment = Appointment::factory()->for($team)->for($assistedPerson)->create();
+    $assistedPerson->delete();
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    Livewire::test('pages::assisted-people.index')
+        ->set('showDeleted', true)
+        ->call('restoreAssistedPerson', $assistedPerson->id)
+        ->assertDontSee('Maria Silva')
+        ->set('showDeleted', false)
+        ->assertSee('Maria Silva');
+
+    expect($assistedPerson->fresh()->trashed())->toBeFalse()
+        ->and($assistedPerson->appointments()->pluck('id')->all())->toBe([$appointment->id]);
+});
+
+test('members cannot restore another team assisted person', function () {
+    $owner = User::factory()->create();
+    $outsider = User::factory()->create();
+    $team = teamOwnedBy($owner);
+    $outsiderTeam = teamOwnedBy($outsider);
+
+    $assistedPerson = AssistedPerson::factory()->for($team)->create();
+    $assistedPerson->delete();
+
+    $this->actingAs($outsider);
+    $outsider->switchTeam($outsiderTeam);
+
+    Livewire::test('pages::assisted-people.index')
+        ->call('restoreAssistedPerson', $assistedPerson->id)
+        ->assertNotFound();
+
+    expect($assistedPerson->fresh()->trashed())->toBeTrue();
+});

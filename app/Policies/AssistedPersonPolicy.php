@@ -49,6 +49,14 @@ class AssistedPersonPolicy
     }
 
     /**
+     * Determine whether the user can restore the deleted model.
+     */
+    public function restore(User $user, AssistedPerson $assistedPerson): bool
+    {
+        return $this->belongsToPersonsTeam($user, $assistedPerson);
+    }
+
+    /**
      * Determine whether the user belongs to the assisted person's team.
      */
     private function belongsToPersonsTeam(User $user, AssistedPerson $assistedPerson): bool

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\AssistedPeople\RestoreAssistedPerson;
 use App\Concerns\InteractsWithTableSorting;
 use App\Enums\AppointmentStatus;
 use App\Models\AssistedPerson;
@@ -33,6 +34,11 @@ new class extends Component
 
     public string $search = '';
 
+    /**
+     * Whether the list shows the deleted assisted people, who can be restored, instead of the active ones.
+     */
+    public bool $showDeleted = false;
+
     #[Session('assisted-people-per-page')]
     public int $perPage = 5;
 
@@ -42,6 +48,11 @@ new class extends Component
     }
 
     public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedShowDeleted(): void
     {
         $this->resetPage();
     }
@@ -62,12 +73,14 @@ new class extends Component
         return Auth::user()->currentTeam->assistedPeople()
             ->withCount(['appointments as completed_appointments_count' => $completed])
             ->withMax(['appointments as last_visit_on' => $completed], 'scheduled_on')
+            ->when($this->showDeleted, fn ($query) => $query->onlyTrashed())
             ->when($this->search !== '', fn ($query) => $query->matchingName($this->search))
             ->when($this->sortBy, fn ($query, string $column) => match ($column) {
                 'name' => $query->orderBy('name', $this->sortDirection),
                 'address' => $query->orderBy('city', $this->sortDirection)->orderBy('street', $this->sortDirection),
                 'age' => $query->orderByRaw('birth_date is null')->orderBy('birth_date', $this->sortDirection === 'asc' ? 'desc' : 'asc'),
             })
+            ->when($this->showDeleted, fn ($query) => $query->orderBy('deleted_at', 'desc'))
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->paginate(in_array($this->perPage, self::PER_PAGE_OPTIONS, true) ? $this->perPage : self::PER_PAGE_OPTIONS[0]);
@@ -121,6 +134,20 @@ new class extends Component
         Flux::toast(variant: 'success', text: __('Assisted person deleted.'));
     }
 
+    /**
+     * Restore a deleted assisted person, bringing their history back with them.
+     */
+    public function restoreAssistedPerson(RestoreAssistedPerson $restoreAssistedPerson, int $assistedPersonId): void
+    {
+        $assistedPerson = Auth::user()->currentTeam->assistedPeople()->onlyTrashed()->findOrFail($assistedPersonId);
+
+        Gate::authorize('restore', $assistedPerson);
+
+        $restoreAssistedPerson->handle($assistedPerson);
+
+        Flux::toast(variant: 'success', text: __('Assisted person restored.'));
+    }
+
     public function render()
     {
         return $this->view()->title(__('Assisted people'));
@@ -139,6 +166,8 @@ new class extends Component
                 class="max-sm:basis-full sm:w-64"
                 data-test="assisted-people-search-input"
             />
+
+            <flux:switch wire:model.live="showDeleted" :label="__('Deleted')" align="left" data-test="assisted-people-deleted-toggle" />
 
             <flux:button
                 variant="primary"
@@ -164,15 +193,17 @@ new class extends Component
 
                 <flux:table.rows>
                     @foreach ($this->assistedPeople as $person)
-                        <flux:table.row :key="$person->id" class="relative cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800" data-test="assisted-person-row">
+                        <flux:table.row :key="$person->id" @class(['relative', 'cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800' => ! $person->trashed()]) data-test="assisted-person-row">
                             <flux:table.cell>
-                                <a
-                                    href="{{ route('assisted-people.show', ['assistedPerson' => $person]) }}"
-                                    wire:navigate
-                                    class="absolute inset-0"
-                                    aria-label="{{ __('View history of :name', ['name' => $person->name]) }}"
-                                    data-test="assisted-person-history-link"
-                                ></a>
+                                @unless ($person->trashed())
+                                    <a
+                                        href="{{ route('assisted-people.show', ['assistedPerson' => $person]) }}"
+                                        wire:navigate
+                                        class="absolute inset-0"
+                                        aria-label="{{ __('View history of :name', ['name' => $person->name]) }}"
+                                        data-test="assisted-person-history-link"
+                                    ></a>
+                                @endunless
 
                                 <div class="flex min-w-0 flex-col gap-0.5">
                                     <div class="font-medium text-zinc-800 dark:text-white">{{ $person->name }}</div>
@@ -181,6 +212,9 @@ new class extends Component
                                     @endif
                                     @if ($person->formatted_phone)
                                         <div>{{ $person->formatted_phone }}</div>
+                                    @endif
+                                    @if ($person->trashed())
+                                        <div class="text-red-600 dark:text-red-400">{{ __('Deleted on :date', ['date' => $person->deleted_at->format('d/m/Y')]) }}</div>
                                     @endif
                                 </div>
                             </flux:table.cell>
@@ -196,26 +230,38 @@ new class extends Component
                             </flux:table.cell>
 
                             <flux:table.cell align="end" class="relative z-10">
-                                <flux:dropdown position="bottom" align="end">
-                                    <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" icon:variant="outline" :aria-label="__('More actions')" data-test="assisted-person-actions-trigger" />
-                                    <flux:menu>
-                                        <flux:menu.item as="a" href="{{ route('assisted-people.show', ['assistedPerson' => $person]) }}" wire:navigate icon="clock" icon:variant="outline" data-test="assisted-person-history-menu-item">
-                                            {{ __('View history') }}
-                                        </flux:menu.item>
-                                        <flux:menu.item as="a" href="{{ route('assisted-people.edit', ['assistedPerson' => $person]) }}" wire:navigate icon="pencil" icon:variant="outline" data-test="assisted-person-edit-menu-item">
-                                            {{ __('Edit') }}
-                                        </flux:menu.item>
-                                        <flux:menu.item
-                                            variant="danger"
-                                            icon="trash"
-                                            icon:variant="outline"
-                                            x-on:click="deleting = {{ \Illuminate\Support\Js::from($this->deletionSummary($person)) }}; $flux.modal('delete-assisted-person').show()"
-                                            data-test="assisted-person-delete-menu-item"
-                                            >
-                                            {{ __('Delete') }}
-                                        </flux:menu.item>
-                                    </flux:menu>
-                                </flux:dropdown>
+                                @if ($person->trashed())
+                                    <flux:button
+                                        size="sm"
+                                        icon="arrow-uturn-left"
+                                        icon:variant="outline"
+                                        wire:click="restoreAssistedPerson({{ $person->id }})"
+                                        data-test="assisted-person-restore-button"
+                                        >
+                                        {{ __('Restore') }}
+                                    </flux:button>
+                                @else
+                                    <flux:dropdown position="bottom" align="end">
+                                        <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" icon:variant="outline" :aria-label="__('More actions')" data-test="assisted-person-actions-trigger" />
+                                        <flux:menu>
+                                            <flux:menu.item as="a" href="{{ route('assisted-people.show', ['assistedPerson' => $person]) }}" wire:navigate icon="clock" icon:variant="outline" data-test="assisted-person-history-menu-item">
+                                                {{ __('View history') }}
+                                            </flux:menu.item>
+                                            <flux:menu.item as="a" href="{{ route('assisted-people.edit', ['assistedPerson' => $person]) }}" wire:navigate icon="pencil" icon:variant="outline" data-test="assisted-person-edit-menu-item">
+                                                {{ __('Edit') }}
+                                            </flux:menu.item>
+                                            <flux:menu.item
+                                                variant="danger"
+                                                icon="trash"
+                                                icon:variant="outline"
+                                                x-on:click="deleting = {{ \Illuminate\Support\Js::from($this->deletionSummary($person)) }}; $flux.modal('delete-assisted-person').show()"
+                                                data-test="assisted-person-delete-menu-item"
+                                                >
+                                                {{ __('Delete') }}
+                                            </flux:menu.item>
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                @endif
                             </flux:table.cell>
                         </flux:table.row>
                     @endforeach
@@ -238,6 +284,8 @@ new class extends Component
             <flux:text class="pt-8 pb-4 text-center text-zinc-500 dark:text-zinc-400">
                 @if ($this->search !== '')
                     {{ __('No assisted people match your search.') }}
+                @elseif ($showDeleted)
+                    {{ __('No deleted assisted people.') }}
                 @else
                     {{ __('No assisted people have been registered yet.') }}
                 @endif
