@@ -1,8 +1,12 @@
 <?php
 
 use App\Concerns\InteractsWithTableSorting;
+use App\Enums\AppointmentStatus;
 use App\Models\AssistedPerson;
+use Flux\Flux;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
@@ -53,7 +57,11 @@ new class extends Component
     #[Computed]
     public function assistedPeople(): LengthAwarePaginator
     {
+        $completed = fn (Builder $query) => $query->where('status', AppointmentStatus::Completed);
+
         return Auth::user()->currentTeam->assistedPeople()
+            ->withCount(['appointments as completed_appointments_count' => $completed])
+            ->withMax(['appointments as last_visit_on' => $completed], 'scheduled_on')
             ->when($this->search !== '', fn ($query) => $query->matchingName($this->search))
             ->when($this->sortBy, fn ($query, string $column) => match ($column) {
                 'name' => $query->orderBy('name', $this->sortDirection),
@@ -65,13 +73,61 @@ new class extends Component
             ->paginate(in_array($this->perPage, self::PER_PAGE_OPTIONS, true) ? $this->perPage : self::PER_PAGE_OPTIONS[0]);
     }
 
+    /**
+     * Summarize the assisted person for the delete confirmation, so it can tell apart two people with similar
+     * names: their birth date and phone, and how much history deleting them would hide.
+     *
+     * @return array{id: int, question: string, name: string, details: string, history: string, hasHistory: bool}
+     */
+    public function deletionSummary(AssistedPerson $person): array
+    {
+        $completedCount = (int) $person->completed_appointments_count;
+
+        $history = $completedCount > 0
+            ? trans_choice(':count completed appointment, the last one on :date|:count completed appointments, the last one on :date', $completedCount, [
+                'date' => Date::parse($person->last_visit_on)->format('d/m/Y'),
+            ])
+            : __('No completed appointments. Registered on :date at :time.', [
+                'date' => $person->created_at?->format('d/m/Y'),
+                'time' => $person->created_at?->format('H:i'),
+            ]);
+
+        return [
+            'id' => $person->id,
+            'question' => __('Are you sure you want to delete :name? You can restore them later from the deleted assisted people.', ['name' => $person->name]),
+            'name' => $person->name,
+            'details' => collect([
+                $person->birth_date ? __('Born on :date', ['date' => $person->birth_date->format('d/m/Y')]) : null,
+                $person->formatted_phone,
+            ])->filter()->implode(' · '),
+            'history' => $history,
+            'hasHistory' => $completedCount > 0,
+        ];
+    }
+
+    /**
+     * Delete the assisted person confirmed in the dialog, which opens on the client with the data already on the page.
+     */
+    public function deleteAssistedPerson(int $assistedPersonId): void
+    {
+        $assistedPerson = Auth::user()->currentTeam->assistedPeople()->findOrFail($assistedPersonId);
+
+        Gate::authorize('delete', $assistedPerson);
+
+        $assistedPerson->delete();
+
+        Flux::modal('delete-assisted-person')->close();
+
+        Flux::toast(variant: 'success', text: __('Assisted person deleted.'));
+    }
+
     public function render()
     {
         return $this->view()->title(__('Assisted people'));
     }
 }; ?>
 
-<section class="w-full">
+<section class="w-full" x-data="{ deleting: null }">
     <x-page-header :heading="__('Assisted people')" :subheading="__('People assisted by this Spiritist Center')" :separator="false">
 
         <div class="flex flex-wrap items-center gap-3">
@@ -153,7 +209,7 @@ new class extends Component
                                             variant="danger"
                                             icon="trash"
                                             icon:variant="outline"
-                                            wire:click="$dispatch('confirm-delete-assisted-person', { assistedPersonId: {{ $person->id }}, assistedPersonName: @js($person->name) })"
+                                            x-on:click="deleting = {{ \Illuminate\Support\Js::from($this->deletionSummary($person)) }}; $flux.modal('delete-assisted-person').show()"
                                             data-test="assisted-person-delete-menu-item"
                                             >
                                             {{ __('Delete') }}
@@ -189,5 +245,34 @@ new class extends Component
         @endif
     </flux:card>
 
-    <livewire:pages::assisted-people.delete-assisted-person-modal @assisted-person-deleted="$refresh" />
+    <flux:modal name="delete-assisted-person" focusable class="max-w-lg">
+        <form wire:submit="deleteAssistedPerson(deleting.id)" class="space-y-6">
+            <div>
+                <flux:heading size="lg">{{ __('Delete assisted person') }}</flux:heading>
+                <flux:subheading x-text="deleting?.question"></flux:subheading>
+            </div>
+
+            <div class="space-y-1 rounded-lg border border-zinc-200 p-3 dark:border-white/10" data-test="delete-assisted-person-summary">
+                <flux:text class="font-medium text-zinc-800 dark:text-white" x-text="deleting?.name"></flux:text>
+                <flux:text x-show="deleting?.details" x-text="deleting?.details"></flux:text>
+                <flux:text x-text="deleting?.history"></flux:text>
+            </div>
+
+            <div x-show="deleting?.hasHistory">
+                <flux:callout icon="exclamation-triangle" color="amber">
+                    <flux:callout.heading>{{ __('This person has a history') }}</flux:callout.heading>
+                    <flux:callout.text>{{ __('If this is a duplicate registration, delete the newer one instead, so the history stays visible.') }}</flux:callout.text>
+                </flux:callout>
+            </div>
+
+            <div class="flex justify-end space-x-2 rtl:space-x-reverse">
+                <flux:modal.close>
+                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                </flux:modal.close>
+                <flux:button variant="danger" type="submit" data-test="delete-assisted-person-confirm">
+                    {{ __('Delete assisted person') }}
+                </flux:button>
+            </div>
+        </form>
+    </flux:modal>
 </section>
