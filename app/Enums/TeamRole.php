@@ -33,6 +33,7 @@ enum TeamRole: string
                 TeamPermission::CancelInvitation,
                 TeamPermission::ManageCatalogs,
                 TeamPermission::EditPastRecords,
+                TeamPermission::MergeAssistedPeople,
             ],
             self::Member => [],
         };

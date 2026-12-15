@@ -309,7 +309,13 @@ new class extends Component
             <div x-show="deleting?.hasHistory">
                 <flux:callout icon="exclamation-triangle" color="amber">
                     <flux:callout.heading>{{ __('This person has a history') }}</flux:callout.heading>
-                    <flux:callout.text>{{ __('If this is a duplicate registration, delete the newer one instead, so the history stays visible.') }}</flux:callout.text>
+                    <flux:callout.text>
+                        @if (Auth::user()->hasTeamPermission(Auth::user()->currentTeam, \App\Enums\TeamPermission::MergeAssistedPeople))
+                            {{ __('If this is a duplicate registration, open the history of the one to keep and use "Merge duplicate", so no appointment is lost.') }}
+                        @else
+                            {{ __('If this is a duplicate registration, delete the newer one instead, so the history stays visible.') }}
+                        @endif
+                    </flux:callout.text>
                 </flux:callout>
             </div>
 
