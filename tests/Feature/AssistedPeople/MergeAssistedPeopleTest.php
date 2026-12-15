@@ -174,3 +174,46 @@ test('the kept registration is not offered as its own duplicate', function () {
 
     expect($suggestions->pluck('id')->all())->toBe([$duplicate->id]);
 });
+
+test('admins can merge from the list row menu, and members do not see it', function (TeamRole $role, bool $canMerge) {
+    [, $team] = actingAsTeamMember($role);
+
+    AssistedPerson::factory()->for($team)->create();
+
+    $component = Livewire::test('pages::assisted-people.index');
+
+    $canMerge
+        ? $component->assertSeeHtml('data-test="assisted-person-merge-menu-item"')
+        : $component->assertDontSeeHtml('data-test="assisted-person-merge-menu-item"');
+})->with([
+    'admin' => [TeamRole::Admin, true],
+    'member' => [TeamRole::Member, false],
+]);
+
+test('the merge modal opened from the list merges into the chosen row', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+
+    $kept = AssistedPerson::factory()->for($team)->create(['name' => 'Priscilla Xavier']);
+    $duplicate = AssistedPerson::factory()->for($team)->create(['name' => 'Priscila Xavier']);
+    $appointment = Appointment::factory()->for($team)->for($duplicate)->create();
+
+    Livewire::test('assisted-people.merge-assisted-person-modal')
+        ->dispatch('open-merge-assisted-person', assistedPersonId: $kept->id)
+        ->assertSee('Priscilla Xavier')
+        ->call('selectAssistedPerson', $duplicate->id)
+        ->call('mergeAssistedPeople')
+        ->assertRedirectToRoute('assisted-people.show', ['assistedPerson' => $kept]);
+
+    expect($appointment->fresh()->assisted_person_id)->toBe($kept->id)
+        ->and($duplicate->fresh()->trashed())->toBeTrue();
+});
+
+test('members cannot open the merge modal from the list', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Member);
+
+    $person = AssistedPerson::factory()->for($team)->create();
+
+    Livewire::test('assisted-people.merge-assisted-person-modal')
+        ->dispatch('open-merge-assisted-person', assistedPersonId: $person->id)
+        ->assertForbidden();
+});

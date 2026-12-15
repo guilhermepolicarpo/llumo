@@ -7,16 +7,35 @@ use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 new class extends Component {
     use InteractsWithAssistedPersonPicker;
 
     /**
-     * The registration that is kept, whose history page opens this modal.
+     * The registration that is kept: given by the history page, or chosen from the list's row menu.
      */
     #[Locked]
-    public AssistedPerson $assistedPerson;
+    public ?AssistedPerson $assistedPerson = null;
+
+    /**
+     * Open the modal to merge a duplicate into the given registration, as the list's row menu does. It goes to
+     * the server, since the modal searches and compares people there anyway.
+     */
+    #[On('open-merge-assisted-person')]
+    public function openMergeAssistedPerson(int $assistedPersonId): void
+    {
+        $assistedPerson = Auth::user()->currentTeam->assistedPeople()->findOrFail($assistedPersonId);
+
+        Gate::authorize('merge', $assistedPerson);
+
+        $this->resetValidation();
+        $this->reset('assistedPersonId', 'assistedPersonSearch');
+        $this->assistedPerson = $assistedPerson;
+
+        Flux::modal('merge-assisted-person')->show();
+    }
 
     /**
      * Merge the chosen duplicate into the kept registration and reload its history.
@@ -24,6 +43,8 @@ new class extends Component {
     public function mergeAssistedPeople(MergeAssistedPeople $mergeAssistedPeople): void
     {
         $this->validate(['assistedPersonId' => ['required', 'integer']], [], ['assistedPersonId' => __('duplicate registration')]);
+
+        abort_if($this->assistedPerson === null, 404);
 
         $duplicate = Auth::user()->currentTeam->assistedPeople()->findOrFail($this->assistedPersonId);
 
@@ -63,7 +84,7 @@ new class extends Component {
      */
     protected function assistedPeopleLeftOutOfPicker(): array
     {
-        return [$this->assistedPerson->id];
+        return $this->assistedPerson ? [$this->assistedPerson->id] : [];
     }
 }; ?>
 
@@ -73,7 +94,7 @@ new class extends Component {
             <div class="pe-8">
                 <flux:heading size="lg">{{ __('Merge duplicate registration') }}</flux:heading>
                 <flux:subheading>
-                    {{ __('Choose the other registration of :name. Its appointments, records and loans move to this one, which also takes the details it lacks, and the other registration is deleted.', ['name' => $assistedPerson->name]) }}
+                    {{ __('Choose the other registration of :name. Its appointments, records and loans move to this one, which also takes the details it lacks, and the other registration is deleted.', ['name' => $assistedPerson?->name]) }}
                 </flux:subheading>
             </div>
 
@@ -86,7 +107,7 @@ new class extends Component {
                 test-prefix="merge"
             />
 
-            @if ($this->selectedAssistedPerson)
+            @if ($assistedPerson && $this->selectedAssistedPerson)
                 <div class="grid gap-3 sm:grid-cols-2" data-test="merge-assisted-people-comparison">
                     @foreach ([
                         ['title' => __('Kept'), 'color' => 'green', 'person' => $assistedPerson],
