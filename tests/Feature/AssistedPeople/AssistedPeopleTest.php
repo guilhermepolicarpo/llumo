@@ -582,7 +582,7 @@ test('the delete confirmation tells apart people with a history from new registr
 
     $component = Livewire::test('pages::assisted-people.index');
     $summaries = collect($component->instance()->assistedPeople->items())
-        ->mapWithKeys(fn (AssistedPerson $person) => [$person->id => $component->instance()->deletionSummary($person)]);
+        ->mapWithKeys(fn (AssistedPerson $person) => [$person->id => (fn () => $this->deletionSummary($person))->call($component->instance())]);
 
     expect($summaries[$withHistory->id])
         ->history->toBe('2 atendimentos concluídos, o último em 02/02/2026')

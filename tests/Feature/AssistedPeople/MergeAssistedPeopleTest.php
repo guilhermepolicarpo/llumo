@@ -98,7 +98,7 @@ test('a same-day appointment of the same type on both registrations stops the me
     Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople')
-        ->assertHasErrors('assistedPersonId');
+        ->assertHasErrors(['assistedPersonId' => 'Os dois cadastros têm um agendamento do mesmo tipo em 14/12/2026. Cancele um deles antes de unificar.']);
 
     expect($conflicting->fresh()->assisted_person_id)->toBe($duplicate->id)
         ->and($duplicate->fresh()->trashed())->toBeFalse();
@@ -211,4 +211,16 @@ test('a kept registration of another team set in the browser is refused', functi
         ->assertNotFound();
 
     expect($duplicate->fresh()->trashed())->toBeFalse();
+});
+
+test('merging without choosing the duplicate registration asks for it', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+
+    $kept = AssistedPerson::factory()->for($team)->create();
+
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
+        ->call('mergeAssistedPeople')
+        ->assertHasErrors(['assistedPersonId' => 'required']);
+
+    expect($kept->fresh()->trashed())->toBeFalse();
 });

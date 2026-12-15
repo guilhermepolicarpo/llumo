@@ -97,7 +97,7 @@ new class extends Component
      *
      * @return array{id: int, question: string, name: string, details: string, history: string, hasHistory: bool}
      */
-    public function deletionSummary(AssistedPerson $person): array
+    protected function deletionSummary(AssistedPerson $person): array
     {
         $completedCount = (int) $person->completed_appointments_count;
 
