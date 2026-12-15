@@ -26,7 +26,7 @@
                 <li class="flex items-center justify-between gap-3 py-2" wire:key="possible-duplicate-{{ $duplicate['id'] }}">
                     <div class="min-w-0 text-sm">
                         <div class="font-medium text-zinc-800 dark:text-white">{{ $duplicate['name'] }}</div>
-                        <div>{{ collect([$duplicate['details'], $duplicate['history']])->filter()->implode(' · ') }}</div>
+                        <div>{{ $duplicate['details'] }}</div>
                     </div>
 
                     @if ($selectable)

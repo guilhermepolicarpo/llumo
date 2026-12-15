@@ -1,11 +1,8 @@
 <?php
 
-use App\Actions\AssistedPeople\RestoreAssistedPerson;
 use App\Concerns\InteractsWithTableSorting;
-use App\Enums\AppointmentStatus;
 use App\Models\AssistedPerson;
 use Flux\Flux;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Auth;
@@ -68,11 +65,9 @@ new class extends Component
     #[Computed]
     public function assistedPeople(): LengthAwarePaginator
     {
-        $completed = fn (Builder $query) => $query->where('status', AppointmentStatus::Completed);
-
         return Auth::user()->currentTeam->assistedPeople()
-            ->withCount(['appointments as completed_appointments_count' => $completed])
-            ->withMax(['appointments as last_visit_on' => $completed], 'scheduled_on')
+            ->withCount('completedAppointments')
+            ->withMax('completedAppointments as last_visit_on', 'scheduled_on')
             ->when($this->showDeleted, fn ($query) => $query->onlyTrashed())
             ->when($this->search !== '', fn ($query) => $query->matchingName($this->search))
             ->when($this->sortBy, fn ($query, string $column) => match ($column) {
@@ -109,10 +104,7 @@ new class extends Component
             'id' => $person->id,
             'question' => __('Are you sure you want to delete :name? You can restore them later from the deleted assisted people.', ['name' => $person->name]),
             'name' => $person->name,
-            'details' => collect([
-                $person->birth_date ? __('Born on :date', ['date' => $person->birth_date->format('d/m/Y')]) : null,
-                $person->formatted_phone,
-            ])->filter()->implode(' · '),
+            'details' => $person->identifying_details,
             'history' => $history,
             'hasHistory' => $completedCount > 0,
         ];
@@ -137,13 +129,13 @@ new class extends Component
     /**
      * Restore a deleted assisted person, bringing their history back with them.
      */
-    public function restoreAssistedPerson(RestoreAssistedPerson $restoreAssistedPerson, int $assistedPersonId): void
+    public function restoreAssistedPerson(int $assistedPersonId): void
     {
         $assistedPerson = Auth::user()->currentTeam->assistedPeople()->onlyTrashed()->findOrFail($assistedPersonId);
 
         Gate::authorize('restore', $assistedPerson);
 
-        $restoreAssistedPerson->handle($assistedPerson);
+        $assistedPerson->restore();
 
         Flux::toast(variant: 'success', text: __('Assisted person restored.'));
     }
@@ -310,11 +302,11 @@ new class extends Component
                 <flux:callout icon="exclamation-triangle" color="amber">
                     <flux:callout.heading>{{ __('This person has a history') }}</flux:callout.heading>
                     <flux:callout.text>
-                        @if (Auth::user()->hasTeamPermission(Auth::user()->currentTeam, \App\Enums\TeamPermission::MergeAssistedPeople))
+                        @can('mergeAny', [AssistedPerson::class, Auth::user()->currentTeam])
                             {{ __('If this is a duplicate registration, open the history of the one to keep and use "Merge duplicate", so no appointment is lost.') }}
                         @else
                             {{ __('If this is a duplicate registration, delete the newer one instead, so the history stays visible.') }}
-                        @endif
+                        @endcan
                     </flux:callout.text>
                 </flux:callout>
             </div>

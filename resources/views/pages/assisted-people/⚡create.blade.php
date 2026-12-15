@@ -5,7 +5,6 @@ use App\Actions\AssistedPeople\FindPossibleDuplicates;
 use App\Concerns\InteractsWithAddressForm;
 use App\Concerns\InteractsWithAssistedPersonForm;
 use App\Models\AssistedPerson;
-use App\Rules\AssistedPersonRules;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -22,15 +21,9 @@ new class extends Component
 
     public function createAssistedPerson(CreateAssistedPerson $createAssistedPerson, FindPossibleDuplicates $findPossibleDuplicates, bool $createAnyway = false): void
     {
-        Gate::authorize('create', [AssistedPerson::class, Auth::user()->currentTeam]);
-
-        $validated = $this->validate(AssistedPersonRules::all());
-
-        if ($this->hasPossibleDuplicates($findPossibleDuplicates, Auth::user()->currentTeam, $validated, $createAnyway)) {
+        if (! $this->storeAssistedPerson($createAssistedPerson, $findPossibleDuplicates, $createAnyway)) {
             return;
         }
-
-        $createAssistedPerson->handle(Auth::user()->currentTeam, $this->assistedPersonAttributes($validated));
 
         Flux::toast(variant: 'success', text: __('Assisted person created.'));
 
@@ -60,15 +53,7 @@ new class extends Component
                 {{ __('Cancel') }}
             </flux:button>
 
-            @if ($possibleDuplicates)
-                <flux:button variant="primary" wire:click="createAssistedPerson(true)" data-test="assisted-person-create-anyway-button">
-                    {{ __('Create anyway') }}
-                </flux:button>
-            @else
-                <flux:button variant="primary" type="submit" data-test="assisted-person-save-button">
-                    {{ __('Register assisted person') }}
-                </flux:button>
-            @endif
+            <x-assisted-people.register-button :duplicates="$possibleDuplicates" />
         </div>
     </form>
 </section>
