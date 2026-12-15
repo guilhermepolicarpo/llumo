@@ -54,7 +54,7 @@ new class extends Component {
      *
      * @return array{name: string, details: list<string>, history: string}
      */
-    public function summary(AssistedPerson $person): array
+    protected function summary(AssistedPerson $person): array
     {
         $person->loadCount(['completedAppointments', 'appointments as upcoming_appointments_count' => fn ($query) => $query->upcoming()]);
 
@@ -116,11 +116,11 @@ new class extends Component {
                             ['title' => __('Merged and deleted'), 'color' => 'red', 'person' => $this->selectedAssistedPerson],
                         ] as $side)
                             @php($summary = $this->summary($side['person']))
-                            <div class="space-y-1 rounded-lg border border-zinc-200 p-3 text-sm dark:border-white/10">
+                            <div wire:key="merge-side-{{ $side['person']->id }}" class="space-y-1 rounded-lg border border-zinc-200 p-3 text-sm dark:border-white/10">
                                 <flux:badge size="sm" :color="$side['color']">{{ $side['title'] }}</flux:badge>
                                 <div class="pt-1 font-medium text-zinc-800 dark:text-white">{{ $summary['name'] }}</div>
                                 @foreach ($summary['details'] as $detail)
-                                    <div class="text-zinc-500 dark:text-zinc-400">{{ $detail }}</div>
+                                    <div wire:key="merge-side-{{ $side['person']->id }}-detail-{{ $loop->index }}" class="text-zinc-500 dark:text-zinc-400">{{ $detail }}</div>
                                 @endforeach
                                 <div class="text-zinc-800 dark:text-white">{{ $summary['history'] }}</div>
                             </div>
