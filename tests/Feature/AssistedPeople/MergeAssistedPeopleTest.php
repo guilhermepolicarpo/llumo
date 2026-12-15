@@ -224,3 +224,25 @@ test('merging without choosing the duplicate registration asks for it', function
 
     expect($kept->fresh()->trashed())->toBeFalse();
 });
+
+test('closing the merge window clears the chosen duplicate, the search and the errors', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+
+    $kept = AssistedPerson::factory()->for($team)->create();
+    $duplicate = AssistedPerson::factory()->for($team)->create();
+    $type = AppointmentType::factory()->for($team)->create();
+
+    Appointment::factory()->for($team)->for($kept)->for($type)->create(['scheduled_on' => '2026-12-14']);
+    Appointment::factory()->for($team)->for($duplicate)->for($type)->create(['scheduled_on' => '2026-12-14']);
+
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
+        ->set('assistedPersonSearch', 'Maria')
+        ->call('selectAssistedPerson', $duplicate->id)
+        ->call('mergeAssistedPeople')
+        ->assertHasErrors('assistedPersonId')
+        ->call('resetMergeForm')
+        ->assertHasNoErrors()
+        ->assertSet('assistedPersonId', null)
+        ->assertSet('assistedPersonSearch', '')
+        ->assertSet('keptAssistedPersonId', $kept->id);
+});
