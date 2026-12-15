@@ -256,7 +256,7 @@ new class extends Component
                                                 <flux:menu.item
                                                     icon="arrows-pointing-in"
                                                     icon:variant="outline"
-                                                    wire:click="$dispatch('open-merge-assisted-person', { assistedPersonId: {{ $person->id }} })"
+                                                    x-on:click="$dispatch('open-merge-assisted-person', {{ \Illuminate\Support\Js::from(['id' => $person->id, 'name' => $person->name]) }})"
                                                     data-test="assisted-person-merge-menu-item"
                                                     >
                                                     {{ __('Merge duplicate') }}

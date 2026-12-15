@@ -25,7 +25,7 @@ test('admins merge a duplicate, moving its appointments and loans and deleting i
     $copy = BookCopy::factory()->for(Book::factory()->for($team))->create();
     $loan = BookLoan::factory()->for($copy, 'copy')->for($duplicate)->create();
 
-    Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople')
         ->assertHasNoErrors()
@@ -57,7 +57,7 @@ test('merging fills only the details the kept registration lacks', function () {
         'state' => 'MG',
     ]);
 
-    Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople')
         ->assertHasNoErrors();
@@ -76,7 +76,7 @@ test('the kept address is never mixed with the duplicate one', function () {
     $kept = AssistedPerson::factory()->for($team)->create(['street' => 'Rua José Reis', 'number' => '91', 'complement' => null]);
     $duplicate = AssistedPerson::factory()->for($team)->create(['street' => 'Rua Alfredo de Paula', 'number' => '4', 'complement' => 'Casa 2']);
 
-    Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople');
 
@@ -95,7 +95,7 @@ test('a same-day appointment of the same type on both registrations stops the me
     Appointment::factory()->for($team)->for($kept)->for($type)->create(['scheduled_on' => '2026-12-14']);
     $conflicting = Appointment::factory()->for($team)->for($duplicate)->for($type)->create(['scheduled_on' => '2026-12-14']);
 
-    Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople')
         ->assertHasErrors('assistedPersonId');
@@ -114,7 +114,7 @@ test('a canceled same-day appointment does not stop the merge', function () {
     Appointment::factory()->for($team)->for($kept)->for($type)->create(['scheduled_on' => '2026-12-14']);
     Appointment::factory()->for($team)->for($duplicate)->for($type)->create(['scheduled_on' => '2026-12-14', 'status' => AppointmentStatus::Canceled]);
 
-    Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople')
         ->assertHasNoErrors();
@@ -134,11 +134,7 @@ test('members cannot merge registrations nor see the action', function () {
     Livewire::test('pages::assisted-people.index')
         ->assertDontSeeHtml('data-test="assisted-person-merge-menu-item"');
 
-    Livewire::test('assisted-people.merge-assisted-person-modal')
-        ->dispatch('open-merge-assisted-person', assistedPersonId: $kept->id)
-        ->assertForbidden();
-
-    Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople')
         ->assertForbidden();
@@ -164,7 +160,7 @@ test('another team registration cannot be merged in', function () {
     $kept = AssistedPerson::factory()->for($team)->create();
     $outsider = AssistedPerson::factory()->for(Team::factory())->create();
 
-    Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
+    Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->set('assistedPersonId', $outsider->id)
         ->call('mergeAssistedPeople')
         ->assertNotFound();
@@ -178,14 +174,14 @@ test('the kept registration is not offered as its own duplicate', function () {
     $kept = AssistedPerson::factory()->for($team)->create(['name' => 'Priscilla Xavier']);
     $duplicate = AssistedPerson::factory()->for($team)->create(['name' => 'Priscila Xavier']);
 
-    $suggestions = Livewire::test('assisted-people.merge-assisted-person-modal', ['assistedPerson' => $kept])
+    $suggestions = Livewire::test('assisted-people.merge-assisted-person-modal', ['keptAssistedPersonId' => $kept->id])
         ->set('assistedPersonSearch', 'Xavier')
         ->instance()->assistedPersonSuggestions;
 
     expect($suggestions->pluck('id')->all())->toBe([$duplicate->id]);
 });
 
-test('the merge modal opened from the list merges into the chosen row', function () {
+test('the merge modal opened from the list merges into the row it was opened for', function () {
     [, $team] = actingAsTeamMember(TeamRole::Admin);
 
     $kept = AssistedPerson::factory()->for($team)->create(['name' => 'Priscilla Xavier']);
@@ -193,12 +189,26 @@ test('the merge modal opened from the list merges into the chosen row', function
     $appointment = Appointment::factory()->for($team)->for($duplicate)->create();
 
     Livewire::test('assisted-people.merge-assisted-person-modal')
-        ->dispatch('open-merge-assisted-person', assistedPersonId: $kept->id)
-        ->assertSee('Priscilla Xavier')
+        ->set('keptAssistedPersonId', $kept->id)
         ->call('selectAssistedPerson', $duplicate->id)
         ->call('mergeAssistedPeople')
         ->assertRedirectToRoute('assisted-people.show', ['assistedPerson' => $kept]);
 
     expect($appointment->fresh()->assisted_person_id)->toBe($kept->id)
         ->and($duplicate->fresh()->trashed())->toBeTrue();
+});
+
+test('a kept registration of another team set in the browser is refused', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+
+    $outsider = AssistedPerson::factory()->for(Team::factory())->create();
+    $duplicate = AssistedPerson::factory()->for($team)->create();
+
+    Livewire::test('assisted-people.merge-assisted-person-modal')
+        ->set('keptAssistedPersonId', $outsider->id)
+        ->call('selectAssistedPerson', $duplicate->id)
+        ->call('mergeAssistedPeople')
+        ->assertNotFound();
+
+    expect($duplicate->fresh()->trashed())->toBeFalse();
 });
