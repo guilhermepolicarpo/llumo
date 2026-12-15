@@ -42,6 +42,24 @@ test('a name a couple of typos apart is flagged', function () {
         ->assertNotSet('possibleDuplicates', []);
 });
 
+test('titles and extra words do not hide a duplicate', function () {
+    $existing = AssistedPerson::factory()->for($this->team)->create(['name' => 'Sr. Joaquin Toledo Marinho Jr.']);
+
+    Livewire::test('pages::assisted-people.create')
+        ->set('name', 'Joaquim Tolledo Marinho')
+        ->call('createAssistedPerson')
+        ->assertSet('possibleDuplicates.0.id', $existing->id);
+});
+
+test('a shared surname alone is not flagged', function () {
+    AssistedPerson::factory()->for($this->team)->create(['name' => 'Maria Toledo Marinho']);
+
+    Livewire::test('pages::assisted-people.create')
+        ->set('name', 'Joaquim Toledo Marinho')
+        ->call('createAssistedPerson')
+        ->assertRedirectToRoute('assisted-people.index');
+});
+
 test('short names must match exactly to be flagged', function () {
     AssistedPerson::factory()->for($this->team)->create(['name' => 'Ana']);
 
