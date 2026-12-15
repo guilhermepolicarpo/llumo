@@ -13,9 +13,9 @@ new class extends Component {
     use InteractsWithAssistedPersonPicker;
 
     /**
-     * The id of the registration that is kept: given by the history page, or set in the browser by the list's
-     * row menu, which opens the modal without a request. Nothing is trusted until the merge, which looks it up
-     * in the current team and authorizes it.
+     * The id of the registration that is kept, set in the browser by the open-merge-assisted-person event that the
+     * list and the history page dispatch. Nothing is trusted until the merge, which looks it up in the current team
+     * and authorizes it.
      */
     public ?int $keptAssistedPersonId = null;
 
@@ -102,7 +102,7 @@ new class extends Component {
         $wire.open = true;
     "
 >
-    <flux:modal wire:model.self="open" @close="resetMergeForm" name="merge-assisted-person" flyout variant="floating" class="flex flex-col md:w-xl">
+    <flux:modal wire:model.self="open" x-on:close="if ($wire.assistedPersonId !== null || $wire.assistedPersonSearch !== '') $wire.resetMergeForm()" flyout variant="floating" class="flex flex-col md:w-xl">
         <form wire:submit="mergeAssistedPeople" class="flex min-h-0 flex-1 flex-col">
             <x-flyout-layout>
                 <div class="pe-8">
@@ -122,7 +122,7 @@ new class extends Component {
                     test-prefix="merge"
                 />
 
-                @if ($this->keptAssistedPerson && $this->selectedAssistedPerson)
+                @if ($this->selectedAssistedPerson && $this->keptAssistedPerson)
                     <div class="grid gap-3 sm:grid-cols-2" data-test="merge-assisted-people-comparison">
                         @foreach ([
                             ['title' => __('Kept'), 'color' => 'green', 'person' => $this->keptAssistedPerson],
