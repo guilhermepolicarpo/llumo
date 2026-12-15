@@ -6,36 +6,26 @@ use App\Models\AssistedPerson;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
-use Livewire\Attributes\Locked;
-use Livewire\Attributes\On;
+use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 new class extends Component {
     use InteractsWithAssistedPersonPicker;
 
     /**
-     * The registration that is kept: given by the history page, or chosen from the list's row menu.
+     * The id of the registration that is kept: given by the history page, or set in the browser by the list's
+     * row menu, which opens the modal without a request. Nothing is trusted until the merge, which looks it up
+     * in the current team and authorizes it.
      */
-    #[Locked]
-    public ?AssistedPerson $assistedPerson = null;
+    public ?int $keptAssistedPersonId = null;
 
     /**
-     * Open the modal to merge a duplicate into the given registration, as the list's row menu does. It goes to
-     * the server, since the modal searches and compares people there anyway.
+     * Get the kept registration, among the current team's.
      */
-    #[On('open-merge-assisted-person')]
-    public function openMergeAssistedPerson(int $assistedPersonId): void
+    #[Computed]
+    public function keptAssistedPerson(): ?AssistedPerson
     {
-        $assistedPerson = Auth::user()->currentTeam->assistedPeople()->findOrFail($assistedPersonId);
-
-        Gate::authorize('merge', $assistedPerson);
-
-        $this->resetValidation();
-        $this->clearAssistedPerson();
-        $this->reset('assistedPersonSearch');
-        $this->assistedPerson = $assistedPerson;
-
-        Flux::modal('merge-assisted-person')->show();
+        return $this->keptAssistedPersonId === null ? null : Auth::user()->currentTeam->assistedPeople()->find($this->keptAssistedPersonId);
     }
 
     /**
@@ -45,18 +35,18 @@ new class extends Component {
     {
         $this->validate(['assistedPersonId' => ['required', 'integer']], [], ['assistedPersonId' => __('duplicate registration')]);
 
-        abort_if($this->assistedPerson === null, 404);
+        $team = Auth::user()->currentTeam;
+        $kept = $team->assistedPeople()->findOrFail($this->keptAssistedPersonId);
+        $duplicate = $team->assistedPeople()->findOrFail($this->assistedPersonId);
 
-        $duplicate = Auth::user()->currentTeam->assistedPeople()->findOrFail($this->assistedPersonId);
-
-        Gate::authorize('merge', $this->assistedPerson);
+        Gate::authorize('merge', $kept);
         Gate::authorize('merge', $duplicate);
 
-        $mergeAssistedPeople->handle($this->assistedPerson, $duplicate);
+        $mergeAssistedPeople->handle($kept, $duplicate);
 
         Flux::toast(variant: 'success', text: __('Registrations merged.'));
 
-        $this->redirectRoute('assisted-people.show', ['assistedPerson' => $this->assistedPerson], navigate: true);
+        $this->redirectRoute('assisted-people.show', ['assistedPerson' => $kept], navigate: true);
     }
 
     /**
@@ -85,18 +75,28 @@ new class extends Component {
      */
     protected function assistedPeopleLeftOutOfPicker(): array
     {
-        return $this->assistedPerson ? [$this->assistedPerson->id] : [];
+        return $this->keptAssistedPersonId === null ? [] : [$this->keptAssistedPersonId];
     }
 }; ?>
 
-<flux:modal name="merge-assisted-person" flyout variant="floating" class="flex flex-col md:w-xl">
-    @if ($assistedPerson)
+<div
+    x-data="{ keptName: {{ \Illuminate\Support\Js::from($this->keptAssistedPerson?->name) }} }"
+    x-on:open-merge-assisted-person.window="
+        keptName = $event.detail.name;
+        $wire.keptAssistedPersonId = $event.detail.id;
+        $wire.assistedPersonId = null;
+        $wire.assistedPersonSearch = '';
+        $flux.modal('merge-assisted-person').show();
+    "
+>
+    <flux:modal name="merge-assisted-person" flyout variant="floating" class="flex flex-col md:w-xl">
         <form wire:submit="mergeAssistedPeople" class="flex min-h-0 flex-1 flex-col">
             <x-flyout-layout>
                 <div class="pe-8">
                     <flux:heading size="lg">{{ __('Merge duplicate registration') }}</flux:heading>
                     <flux:subheading>
-                        {{ __('Choose the other registration of :name. Its appointments, records and loans move to this one, which also takes the details it lacks, and the other registration is deleted.', ['name' => $assistedPerson->name]) }}
+                        @php($description = __('Choose the other registration of :name. Its appointments, records and loans move to this one, which also takes the details it lacks, and the other registration is deleted.', ['name' => '__NAME__']))
+                        {{ \Illuminate\Support\Str::before($description, '__NAME__') }}<span x-text="keptName"></span>{{ \Illuminate\Support\Str::after($description, '__NAME__') }}
                     </flux:subheading>
                 </div>
 
@@ -109,10 +109,10 @@ new class extends Component {
                     test-prefix="merge"
                 />
 
-                @if ($this->selectedAssistedPerson)
+                @if ($this->keptAssistedPerson && $this->selectedAssistedPerson)
                     <div class="grid gap-3 sm:grid-cols-2" data-test="merge-assisted-people-comparison">
                         @foreach ([
-                            ['title' => __('Kept'), 'color' => 'green', 'person' => $assistedPerson],
+                            ['title' => __('Kept'), 'color' => 'green', 'person' => $this->keptAssistedPerson],
                             ['title' => __('Merged and deleted'), 'color' => 'red', 'person' => $this->selectedAssistedPerson],
                         ] as $side)
                             @php($summary = $this->summary($side['person']))
@@ -140,5 +140,5 @@ new class extends Component {
                 </x-slot:footer>
             </x-flyout-layout>
         </form>
-    @endif
-</flux:modal>
+    </flux:modal>
+</div>

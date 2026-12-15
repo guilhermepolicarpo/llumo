@@ -621,6 +621,6 @@ new class extends Component
         </flux:card>
     </section>
     @can('merge', $assistedPerson)
-        <livewire:assisted-people.merge-assisted-person-modal :assisted-person="$assistedPerson" />
+        <livewire:assisted-people.merge-assisted-person-modal :kept-assisted-person-id="$assistedPerson->id" />
     @endcan
 </section>
