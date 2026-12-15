@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\TeamPermission;
 use App\Models\AssistedPerson;
 use App\Models\Team;
 use App\Models\User;
@@ -54,6 +55,16 @@ class AssistedPersonPolicy
     public function restore(User $user, AssistedPerson $assistedPerson): bool
     {
         return $this->belongsToPersonsTeam($user, $assistedPerson);
+    }
+
+    /**
+     * Determine whether the user can merge another registration of the same person into this one, which moves
+     * their whole history: only owners and admins may.
+     */
+    public function merge(User $user, AssistedPerson $assistedPerson): bool
+    {
+        return $this->belongsToPersonsTeam($user, $assistedPerson)
+            && $user->hasTeamPermission($assistedPerson->team, TeamPermission::MergeAssistedPeople);
     }
 
     /**
