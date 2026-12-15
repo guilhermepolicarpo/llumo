@@ -1,10 +1,10 @@
 <?php
 
 use App\Actions\AssistedPeople\CreateAssistedPerson;
+use App\Actions\AssistedPeople\FindPossibleDuplicates;
 use App\Concerns\InteractsWithAddressForm;
 use App\Concerns\InteractsWithAssistedPersonForm;
 use App\Models\AssistedPerson;
-use App\Rules\AssistedPersonRules;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -19,13 +19,11 @@ new class extends Component
         Gate::authorize('create', [AssistedPerson::class, Auth::user()->currentTeam]);
     }
 
-    public function createAssistedPerson(CreateAssistedPerson $createAssistedPerson): void
+    public function createAssistedPerson(CreateAssistedPerson $createAssistedPerson, FindPossibleDuplicates $findPossibleDuplicates, bool $createAnyway = false): void
     {
-        Gate::authorize('create', [AssistedPerson::class, Auth::user()->currentTeam]);
-
-        $validated = $this->validate(AssistedPersonRules::all());
-
-        $createAssistedPerson->handle(Auth::user()->currentTeam, $this->assistedPersonAttributes($validated));
+        if (! $this->storeAssistedPerson($createAssistedPerson, $findPossibleDuplicates, $createAnyway)) {
+            return;
+        }
 
         Flux::toast(variant: 'success', text: __('Assisted person created.'));
 
@@ -48,14 +46,14 @@ new class extends Component
 
         <x-assisted-people.notifications-switch />
 
+        <x-assisted-people.possible-duplicates :duplicates="$possibleDuplicates" />
+
         <div class="flex justify-end gap-2">
             <flux:button variant="ghost" :href="route('assisted-people.index')" wire:navigate>
                 {{ __('Cancel') }}
             </flux:button>
 
-            <flux:button variant="primary" type="submit" data-test="assisted-person-save-button">
-                {{ __('Register assisted person') }}
-            </flux:button>
+            <x-assisted-people.register-button :duplicates="$possibleDuplicates" />
         </div>
     </form>
 </section>

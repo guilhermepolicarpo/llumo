@@ -1,13 +1,10 @@
 <?php
 
 use App\Actions\AssistedPeople\CreateAssistedPerson;
+use App\Actions\AssistedPeople\FindPossibleDuplicates;
 use App\Concerns\InteractsWithAddressForm;
 use App\Concerns\InteractsWithAssistedPersonForm;
-use App\Models\AssistedPerson;
-use App\Rules\AssistedPersonRules;
 use Flux\Flux;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -24,15 +21,13 @@ new class extends Component {
         Flux::modal('create-assisted-person')->show();
     }
 
-    public function createAssistedPerson(CreateAssistedPerson $createAssistedPerson): void
+    public function createAssistedPerson(CreateAssistedPerson $createAssistedPerson, FindPossibleDuplicates $findPossibleDuplicates, bool $createAnyway = false): void
     {
-        $team = Auth::user()->currentTeam;
+        $assistedPerson = $this->storeAssistedPerson($createAssistedPerson, $findPossibleDuplicates, $createAnyway);
 
-        Gate::authorize('create', [AssistedPerson::class, $team]);
-
-        $validated = $this->validate(AssistedPersonRules::all());
-
-        $assistedPerson = $createAssistedPerson->handle($team, $this->assistedPersonAttributes($validated));
+        if (! $assistedPerson) {
+            return;
+        }
 
         Flux::modal('create-assisted-person')->close();
 
@@ -57,11 +52,15 @@ new class extends Component {
             <x-assisted-people.notifications-switch />
 
             <x-slot:footer>
-                <div class="flex justify-end space-x-2 rtl:space-x-reverse">
-                    <flux:modal.close>
-                        <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                    </flux:modal.close>
-                    <flux:button variant="primary" type="submit" wire:loading.attr="disabled" data-test="assisted-person-save-button">{{ __('Register assisted person') }}</flux:button>
+                <div class="space-y-4">
+                    <x-assisted-people.possible-duplicates :duplicates="$possibleDuplicates" selectable />
+
+                    <div class="flex justify-end space-x-2 rtl:space-x-reverse">
+                        <flux:modal.close>
+                            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                        </flux:modal.close>
+                        <x-assisted-people.register-button :duplicates="$possibleDuplicates" />
+                    </div>
                 </div>
             </x-slot:footer>
         </x-flyout-layout>

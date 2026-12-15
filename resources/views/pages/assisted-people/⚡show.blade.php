@@ -283,6 +283,12 @@ new class extends Component
         </x-slot:subheading>
 
         <div class="flex shrink-0 flex-wrap gap-2">
+            @can('merge', $assistedPerson)
+                <flux:button icon="arrows-pointing-in" icon:variant="outline" x-on:click="$dispatch('open-merge-assisted-person', {{ \Illuminate\Support\Js::from(['id' => $assistedPerson->id, 'name' => $assistedPerson->name]) }})" data-test="assisted-person-history-merge-button">
+                    {{ __('Merge duplicate') }}
+                </flux:button>
+            @endcan
+
             <flux:button icon="pencil" icon:variant="outline" :href="route('assisted-people.edit', ['assistedPerson' => $assistedPerson])" wire:navigate data-test="assisted-person-history-edit-button">
                 {{ __('Edit registration') }}
             </flux:button>
@@ -614,4 +620,7 @@ new class extends Component
             @endif
         </flux:card>
     </section>
+    @can('merge', $assistedPerson)
+        <livewire:assisted-people.merge-assisted-person-modal />
+    @endcan
 </section>
