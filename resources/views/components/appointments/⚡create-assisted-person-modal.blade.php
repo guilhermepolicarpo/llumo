@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\AssistedPeople\CreateAssistedPerson;
+use App\Actions\AssistedPeople\FindPossibleDuplicates;
 use App\Concerns\InteractsWithAddressForm;
 use App\Concerns\InteractsWithAssistedPersonForm;
 use App\Models\AssistedPerson;
@@ -24,13 +25,17 @@ new class extends Component {
         Flux::modal('create-assisted-person')->show();
     }
 
-    public function createAssistedPerson(CreateAssistedPerson $createAssistedPerson): void
+    public function createAssistedPerson(CreateAssistedPerson $createAssistedPerson, FindPossibleDuplicates $findPossibleDuplicates, bool $createAnyway = false): void
     {
         $team = Auth::user()->currentTeam;
 
         Gate::authorize('create', [AssistedPerson::class, $team]);
 
         $validated = $this->validate(AssistedPersonRules::all());
+
+        if ($this->hasPossibleDuplicates($findPossibleDuplicates, $team, $validated, $createAnyway)) {
+            return;
+        }
 
         $assistedPerson = $createAssistedPerson->handle($team, $this->assistedPersonAttributes($validated));
 
@@ -57,11 +62,19 @@ new class extends Component {
             <x-assisted-people.notifications-switch />
 
             <x-slot:footer>
-                <div class="flex justify-end space-x-2 rtl:space-x-reverse">
-                    <flux:modal.close>
-                        <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                    </flux:modal.close>
-                    <flux:button variant="primary" type="submit" wire:loading.attr="disabled" data-test="assisted-person-save-button">{{ __('Register assisted person') }}</flux:button>
+                <div class="space-y-4">
+                    <x-assisted-people.possible-duplicates :duplicates="$possibleDuplicates" selectable />
+
+                    <div class="flex justify-end space-x-2 rtl:space-x-reverse">
+                        <flux:modal.close>
+                            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                        </flux:modal.close>
+                        @if ($possibleDuplicates)
+                            <flux:button variant="primary" wire:click="createAssistedPerson(true)" wire:loading.attr="disabled" data-test="assisted-person-create-anyway-button">{{ __('Create anyway') }}</flux:button>
+                        @else
+                            <flux:button variant="primary" type="submit" wire:loading.attr="disabled" data-test="assisted-person-save-button">{{ __('Register assisted person') }}</flux:button>
+                        @endif
+                    </div>
                 </div>
             </x-slot:footer>
         </x-flyout-layout>
