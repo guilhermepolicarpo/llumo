@@ -17,4 +17,6 @@ enum TeamPermission: string
     case ManageCatalogs = 'catalog:manage';
 
     case EditPastRecords = 'record:edit-past';
+
+    case MergeAssistedPeople = 'assisted-person:merge';
 }

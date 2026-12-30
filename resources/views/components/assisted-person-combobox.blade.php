@@ -1,11 +1,12 @@
 {{--
     Search the team's assisted people by name and select one, bound to the InteractsWithAssistedPersonPicker
-    properties of the component. "Register" opens the create-assisted-person modal, which the page includes.
+    properties of the component. "Register" opens the create-assisted-person modal, which the page includes,
+    unless registrable is false.
 --}}
-@props(['selected', 'search', 'suggestions', 'testPrefix'])
+@props(['selected', 'search', 'suggestions', 'testPrefix', 'label' => null, 'registrable' => true])
 
 <flux:field {{ $attributes }}>
-    <flux:label>{{ __('Assisted person') }}</flux:label>
+    <flux:label>{{ $label ?? __('Assisted person') }}</flux:label>
 
     @if ($selected)
         <div class="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-white/10" data-test="{{ $testPrefix }}-selected-assisted-person">
@@ -113,14 +114,16 @@
                         <div class="flex flex-col items-start gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                             <flux:text>{{ __('No assisted people match your search.') }}</flux:text>
 
-                            <flux:button
-                                size="sm"
-                                icon="plus"
-                                x-on:click="$dispatch('open-create-assisted-person', { name: $wire.assistedPersonSearch })"
-                                data-test="{{ $testPrefix }}-register-searched-assisted-person-button"
-                            >
-                                {{ __('Register ":name"', ['name' => trim($search)]) }}
-                            </flux:button>
+                            @if ($registrable)
+                                <flux:button
+                                    size="sm"
+                                    icon="plus"
+                                    x-on:click="$dispatch('open-create-assisted-person', { name: $wire.assistedPersonSearch })"
+                                    data-test="{{ $testPrefix }}-register-searched-assisted-person-button"
+                                >
+                                    {{ __('Register ":name"', ['name' => trim($search)]) }}
+                                </flux:button>
+                            @endif
                         </div>
                     @endforelse
                 </div>

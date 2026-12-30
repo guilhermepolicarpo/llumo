@@ -50,6 +50,7 @@ trait InteractsWithAssistedPersonPicker
         }
 
         return Auth::user()->currentTeam->assistedPeople()
+            ->whereKeyNot($this->assistedPeopleLeftOutOfPicker())
             ->matchingName($search)
             ->orderByNameMatch($search)
             ->limit(10)
@@ -79,5 +80,15 @@ trait InteractsWithAssistedPersonPicker
         $this->assistedPersonId = null;
 
         unset($this->selectedAssistedPerson);
+    }
+
+    /**
+     * Get the ids of the assisted people the picker never suggests, such as the one a duplicate is merged into.
+     *
+     * @return list<int>
+     */
+    protected function assistedPeopleLeftOutOfPicker(): array
+    {
+        return [];
     }
 }
