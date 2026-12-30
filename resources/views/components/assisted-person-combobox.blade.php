@@ -95,7 +95,7 @@
                             tabindex="-1"
                             wire:key="assisted-person-suggestion-{{ $suggestion->id }}"
                             wire:click="selectAssistedPerson({{ $suggestion->id }})"
-                            x-on:mouseenter="highlighted = {{ $loop->index }}"
+                            x-on:mousemove="highlighted = {{ $loop->index }}"
                             x-bind:aria-selected="highlighted === {{ $loop->index }}"
                             x-bind:class="{ 'bg-zinc-50 dark:bg-zinc-700/50': highlighted === {{ $loop->index }} }"
                             class="flex w-full flex-col items-start px-3 py-2 text-start not-last:border-b not-last:border-zinc-100 dark:not-last:border-white/5"

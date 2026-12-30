@@ -180,6 +180,20 @@ export default function registerCatalogPicker(Alpine) {
             this.search = '';
         },
 
+        /**
+         * Return to the search with its text selected, so typing replaces it. The text is kept, rather than cleared,
+         * so the same results stay listed for choosing more than one of them. Does nothing while the picker is
+         * closed, as when a selected entry is removed from the trigger.
+         */
+        focusSearch() {
+            if (! this.open) {
+                return;
+            }
+
+            this.$refs.search?.focus({ preventScroll: true });
+            this.$refs.search?.select();
+        },
+
         selectedIds() {
             const value = this.$wire.$get(model);
 
@@ -222,6 +236,8 @@ export default function registerCatalogPicker(Alpine) {
 
                 this.$wire.$set(model, selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id], false);
                 this.$dispatch('catalog-picker-change');
+
+                this.focusSearch();
 
                 return;
             }
@@ -278,6 +294,8 @@ export default function registerCatalogPicker(Alpine) {
                     if (! multiple) {
                         this.open = false;
                     }
+
+                    this.focusSearch();
                 })
                 .catch(() => {})
                 .finally(() => this.creating = false);
