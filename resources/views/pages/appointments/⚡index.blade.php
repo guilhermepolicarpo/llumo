@@ -106,6 +106,8 @@ new class extends Component
     /**
      * The appointments picked to print, as a sheet or on the list, every printable one when left empty.
      *
+     * They stay picked while the search changes, so several people can be looked up and picked one after the other.
+     *
      * Bound without a request per click: the print button reads it in the browser and the server sees it on the next request.
      *
      * @var list<string>
@@ -287,9 +289,28 @@ new class extends Component
     #[Computed]
     public function printIds(): array
     {
+        return $this->printableIds();
+    }
+
+    /**
+     * List the appointments that can stay picked to print: the same as the printable ones, whatever the search.
+     *
+     * @return array{sheets: list<int>, list: list<int>, both: list<int>}
+     */
+    #[Computed]
+    public function selectablePrintIds(): array
+    {
+        return $this->search === '' ? $this->printIds : $this->printableIds(except: 'search');
+    }
+
+    /**
+     * @return array{sheets: list<int>, list: list<int>, both: list<int>}
+     */
+    private function printableIds(?string $except = null): array
+    {
         $printable = fn (Closure $scope): array => $this->pending || ! $this->filteredDate
             ? []
-            : $scope($this->filteredAppointments())->pluck('id')->all();
+            : $scope($this->filteredAppointments($except))->pluck('id')->all();
 
         $sheetIds = $printable(fn (HasMany $query) => $query->waitingForRecord());
         $listIds = $printable(fn (HasMany $query) => $query->inPerson());
@@ -302,11 +323,11 @@ new class extends Component
     }
 
     /**
-     * Drop the appointments picked to print that can no longer be printed: those of another day, filtered out, or whose status changed.
+     * Drop the appointments picked to print that can no longer be printed: those of another day, left out by the flyout filters, or whose status changed.
      */
     public function rendering(): void
     {
-        $this->selectedPrintIds = array_values(array_intersect($this->selectedPrintIds, $this->printIds['both']));
+        $this->selectedPrintIds = array_values(array_intersect($this->selectedPrintIds, $this->selectablePrintIds['both']));
     }
 
     #[Computed]
@@ -494,14 +515,14 @@ new class extends Component
     }
 
     /**
-     * Narrow the team's appointments by the search, the day or pending list, and the flyout filters, optionally leaving one filter group out.
+     * Narrow the team's appointments by the search, the day or pending list, and the flyout filters, optionally leaving the search or one filter group out.
      *
      * @return HasMany<Appointment, Team>
      */
     private function filteredAppointments(?string $except = null): HasMany
     {
         return Auth::user()->currentTeam->appointments()
-            ->when($this->search !== '', fn ($query) => $query->whereHas(
+            ->when($except !== 'search' && $this->search !== '', fn ($query) => $query->whereHas(
                 'assistedPerson',
                 fn ($query) => $query->withTrashed()->matchingName($this->search),
             ))
@@ -610,24 +631,30 @@ new class extends Component
             data-test="appointments-day-picker"
         />
 
-        @if ($this->printIds['both'] !== [])
+        @if ($this->printIds['both'] !== [] || $selectedPrintIds !== [])
             @php
+                // Picked appointments print even when the search hides them, so they decide what is offered instead of the listed ones.
+                $offeredIds = $selectedPrintIds === [] ? $this->printIds : $this->selectablePrintIds;
+                $idsToPrint = $selectedPrintIds === [] ? $offeredIds : array_map(fn (array $ids): array => array_values(array_intersect($ids, $selectedPrintIds)), $offeredIds);
                 $printParams = ['date' => $this->filteredDate->toDateString()];
-                $printHref = fn (AppointmentPrint $print): string => route('appointments.attendance-sheets', [...$printParams, 'print' => $print->value, 'ids' => $this->printIds[$print->value]]);
+                $printHref = fn (AppointmentPrint $print): string => $idsToPrint[$print->value] === []
+                    ? '#'
+                    : route('appointments.attendance-sheets', [...$printParams, 'print' => $print->value, 'ids' => $idsToPrint[$print->value]]);
                 // The main button prints the sheets, or the list when nobody waits for one; the dropdown prints the rest when there are both.
-                $mainPrint = $this->printIds['sheets'] !== [] ? AppointmentPrint::Sheets : AppointmentPrint::List;
-                $menuPrints = $this->printIds['sheets'] !== [] && $this->printIds['list'] !== [] ? [AppointmentPrint::List, AppointmentPrint::Both] : [];
+                $mainPrint = $offeredIds['sheets'] !== [] ? AppointmentPrint::Sheets : AppointmentPrint::List;
+                $menuPrints = $offeredIds['sheets'] !== [] && $offeredIds['list'] !== [] ? [AppointmentPrint::List, AppointmentPrint::Both] : [];
             @endphp
             {{-- Each option prints the picked appointments of its kind, or all of them when none is picked. Ids always go along, since the print follows the filters.
                  Alpine keeps its state and bindings across Livewire updates, so the key rebuilds it whenever the printable appointments change. --}}
             <div
-                wire:key="appointments-print-{{ md5(json_encode($this->printIds)) }}"
+                wire:key="appointments-print-{{ md5(json_encode([$this->printIds, $this->selectablePrintIds, $mainPrint, $menuPrints])) }}"
                 x-data="{
-                    idsOf: {{ Js::from($this->printIds) }},
+                    listedIds: {{ Js::from($this->printIds) }},
+                    selectableIds: {{ Js::from($this->selectablePrintIds) }},
                     ids(print) {
                         let picked = $wire.selectedPrintIds.map(Number);
 
-                        return picked.length ? this.idsOf[print].filter((id) => picked.includes(id)) : this.idsOf[print];
+                        return picked.length ? this.selectableIds[print].filter((id) => picked.includes(id)) : this.listedIds[print];
                     },
                     available(print) {
                         return print === {{ Js::from(AppointmentPrint::Both->value) }}
@@ -646,8 +673,21 @@ new class extends Component
                         return url.href;
                     },
                 }"
-                class="sm:ms-auto"
+                class="flex flex-wrap items-center gap-3 sm:ms-auto"
             >
+                <div x-show="$wire.selectedPrintIds.length" x-cloak class="flex items-center gap-2" data-test="appointments-print-selection">
+                    <flux:text x-text="$wire.selectedPrintIds.length === 1 ? {{ Js::from(__('1 selected')) }} : {{ Js::from(__(':count selected')) }}.replace(':count', $wire.selectedPrintIds.length)" />
+                    <flux:link
+                        as="button"
+                        variant="subtle"
+                        class="cursor-pointer text-sm"
+                        x-on:click="$wire.selectedPrintIds = []"
+                        data-test="appointments-clear-print-selection"
+                        >
+                        {{ __('Clear selection') }}
+                    </flux:link>
+                </div>
+
                 <flux:button.group>
                     <flux:button
                         :icon="$mainPrint->icon()"
@@ -663,7 +703,7 @@ new class extends Component
                         @else
                             {{ $mainPrint->label() }}
                         @endif
-                        <flux:badge size="sm" color="amber" inset="top bottom" x-text="ids({{ Js::from($mainPrint->value) }}).length" data-test="appointments-print-count">{{ count($this->printIds[$mainPrint->value]) }}</flux:badge>
+                        <flux:badge size="sm" color="amber" inset="top bottom" x-text="ids({{ Js::from($mainPrint->value) }}).length" data-test="appointments-print-count">{{ count($idsToPrint[$mainPrint->value]) }}</flux:badge>
                     </flux:button>
 
                     @if ($menuPrints !== [])
@@ -684,7 +724,7 @@ new class extends Component
                                         >
                                         {{ $menuPrint->label() }}
                                         <x-slot:suffix>
-                                            <flux:badge size="sm" color="amber" inset="top bottom" class="ms-auto ps-3" x-text="ids({{ Js::from($menuPrint->value) }}).length">{{ count($this->printIds[$menuPrint->value]) }}</flux:badge>
+                                            <flux:badge size="sm" color="amber" inset="top bottom" class="ms-auto ps-3" x-text="ids({{ Js::from($menuPrint->value) }}).length">{{ count($idsToPrint[$menuPrint->value]) }}</flux:badge>
                                         </x-slot:suffix>
                                     </flux:menu.item>
                                 @endforeach
@@ -703,7 +743,8 @@ new class extends Component
                     <flux:table.columns>
                         @if ($this->printIds['both'] !== [])
                             <flux:table.column class="w-12">
-                                <flux:checkbox.all :aria-label="__('Select all to print')" data-test="appointments-select-all-to-print" />
+                                {{-- Flux only checks it against the rows when it is created, so the key rebuilds it whenever the listed appointments change. --}}
+                                <flux:checkbox.all wire:key="appointments-select-all-{{ $this->appointments->pluck('id')->implode('-') }}" :aria-label="__('Select all to print')" data-test="appointments-select-all-to-print" />
                             </flux:table.column>
                         @endif
                         @unless ($this->filteredDate)
@@ -721,7 +762,7 @@ new class extends Component
                                 @if ($this->printIds['both'] !== [])
                                     <flux:table.cell class="relative z-10">
                                         @if (in_array($appointment->id, $this->printIds['both'], true))
-                                            <flux:checkbox :value="(string) $appointment->id" :aria-label="__('Select :name to print', ['name' => $appointment->assistedPerson->name])" data-test="appointment-select-to-print" />
+                                            <flux:checkbox :value="(string) $appointment->id" :checked="in_array((string) $appointment->id, $selectedPrintIds, true)" :aria-label="__('Select :name to print', ['name' => $appointment->assistedPerson->name])" data-test="appointment-select-to-print" />
                                         @endif
                                     </flux:table.cell>
                                 @endif
