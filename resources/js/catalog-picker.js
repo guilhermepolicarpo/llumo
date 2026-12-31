@@ -71,6 +71,7 @@ export default function registerCatalogPicker(Alpine) {
         search: '',
         creating: false,
         highlighted: 0,
+        selectSearchOnTap: false,
 
         get cache() {
             return cacheFor(Alpine, this.$wire.$id, cacheKey);
@@ -80,6 +81,8 @@ export default function registerCatalogPicker(Alpine) {
             this.ensureLoaded();
 
             this.$watch('search', () => {
+                this.selectSearchOnTap = false;
+
                 const term = this.term;
                 const exactIndex = this.visible.findIndex((option) => option.searchKey === term);
 
@@ -182,16 +185,39 @@ export default function registerCatalogPicker(Alpine) {
 
         /**
          * Return to the search with its text selected, so typing replaces it. The text is kept, rather than cleared,
-         * so the same results stay listed for choosing more than one of them. Does nothing while the picker is
-         * closed, as when a selected entry is removed from the trigger.
+         * so the same results stay listed for choosing more than one of them.
+         *
+         * Does nothing while the picker is closed, as when a selected entry is removed from the trigger, or once the
+         * user has moved on to another field, such as the detail of an entry. On touch devices the focus is not moved,
+         * as that would bring the on-screen keyboard up over the list: the text is selected when the search is next
+         * tapped instead.
          */
         focusSearch() {
-            if (! this.open) {
+            const { search, control } = this.$refs;
+            const focused = document.activeElement;
+
+            if (! this.open || (focused !== document.body && ! control.contains(focused))) {
                 return;
             }
 
-            this.$refs.search?.focus({ preventScroll: true });
-            this.$refs.search?.select();
+            if (focused !== search && ! window.matchMedia('(pointer: fine)').matches) {
+                this.selectSearchOnTap = true;
+
+                return;
+            }
+
+            search.focus({ preventScroll: true });
+            search.select();
+        },
+
+        /**
+         * Select the search text on the first tap after choosing on a touch device, so typing replaces it there too.
+         */
+        tapSearch() {
+            if (this.selectSearchOnTap) {
+                this.selectSearchOnTap = false;
+                this.$refs.search.select();
+            }
         },
 
         selectedIds() {

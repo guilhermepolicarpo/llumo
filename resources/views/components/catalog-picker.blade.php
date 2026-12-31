@@ -53,7 +53,7 @@
     ])
 
     {{-- data-picker-trigger shares the Flux inputs' focus style (resources/css/app.css) while the picker is open or focused from the keyboard. --}}
-    <div class="relative">
+    <div x-ref="control" class="relative">
         @if ($multiple)
             <div
                 x-on:click="toggle()"
@@ -118,6 +118,7 @@
                     type="text"
                     x-ref="search"
                     x-model="search"
+                    x-on:click="tapSearch()"
                     x-on:input.stop
                     x-on:change.stop
                     x-on:keydown.arrow-down.prevent="move(1)"
@@ -143,7 +144,7 @@
                         x-bind:data-highlighted="highlighted === optionIndex"
                         x-bind:class="{ 'bg-zinc-50 dark:bg-zinc-700/50': highlighted === optionIndex }"
                         x-on:mousemove="highlighted = optionIndex"
-                        x-on:click="choose(option.id)"
+                        x-on:click="highlighted = optionIndex; choose(option.id)"
                         class="flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm text-zinc-800 dark:text-white"
                         data-test="{{ $testId }}-option"
                     >
