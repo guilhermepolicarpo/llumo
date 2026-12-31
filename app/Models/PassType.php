@@ -107,18 +107,18 @@ class PassType extends Model
      *
      * @param  list<CarbonImmutable>  $dates
      */
-    public function remoteCardScheduleLabel(array $dates = []): ?string
+    public function remoteCardScheduleLabel(array $dates): ?string
     {
-        $weekdays = Weekday::list($dates === []
+        $weekdays = $dates === []
             ? $this->remote_weekdays ?? []
-            : collect($dates)->map(fn (CarbonImmutable $date): Weekday => Weekday::of($date))->unique());
+            : collect($dates)->map(fn (CarbonImmutable $date): Weekday => Weekday::of($date))->unique();
         $hours = $this->remoteHours();
 
         if ($hours === null) {
-            return $this->joinRemoteSchedule($weekdays, ' · ', null);
+            return $this->joinRemoteSchedule(Weekday::list($weekdays), ' · ', null);
         }
 
-        return $this->joinRemoteSchedule($weekdays, ' · ', __(':start to :end', $hours));
+        return $this->joinRemoteSchedule(Weekday::list($weekdays), ' · ', __(':start to :end', $hours));
     }
 
     /**

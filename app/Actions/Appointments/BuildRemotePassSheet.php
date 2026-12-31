@@ -2,6 +2,7 @@
 
 namespace App\Actions\Appointments;
 
+use App\Enums\Weekday;
 use App\Models\Appointment;
 use App\Models\PassType;
 use App\Models\Team;
@@ -63,7 +64,7 @@ class BuildRemotePassSheet
             ->sortBy('day')
             ->map(fn (array $pass): array => [
                 'date' => __(':day of :month', ['day' => $pass['day']->day, 'month' => $pass['day']->translatedFormat('F')]),
-                'weekday' => Str::ucfirst(Str::before($pass['day']->translatedFormat('l'), '-')),
+                'weekday' => Str::ucfirst(Weekday::of($pass['day'])->label()),
                 'time' => $pass['time'],
             ])
             ->concat($undated)
