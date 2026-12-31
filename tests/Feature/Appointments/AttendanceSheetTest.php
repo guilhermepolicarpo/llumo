@@ -512,6 +512,99 @@ test('changing the listed day forgets the sheets picked to print', function () {
         ->assertSet('selectedPrintIds', []);
 });
 
+test('leaving the listed day with sheets picked to print stops offering to print', function (Closure $leaveDay) {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $waiting = Appointment::factory()->for($team)->waiting()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+    ]);
+
+    $component = Livewire::test('pages::appointments.index')->set('selectedPrintIds', [(string) $waiting->id]);
+
+    $leaveDay($component)
+        ->assertSet('selectedPrintIds', [])
+        ->assertDontSeeHtml('data-test="appointments-print-button"');
+})->with([
+    'pending list' => [fn ($component) => $component->call('showPending')],
+    'every date' => [fn ($component) => $component->set('date', '')],
+    'empty day' => [fn ($component) => $component->set('date', today()->addDay()->toDateString())],
+]);
+
+test('searching for another person keeps the appointments already picked to print', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $recordType = AppointmentType::factory()->for($team)->withRecord()->create();
+    [$ana, $bruno] = collect(['Ana Souza', 'Bruno Lima'])->map(fn (string $name) => Appointment::factory()->for($team)->for($recordType)->waiting()->create([
+        'assisted_person_id' => AssistedPerson::factory()->for($team)->create(['name' => $name]),
+    ]));
+
+    Livewire::test('pages::appointments.index')
+        ->set('search', 'Ana')
+        ->set('selectedPrintIds', [(string) $ana->id])
+        ->set('search', 'Bruno')
+        ->assertSet('selectedPrintIds', [(string) $ana->id])
+        ->set('selectedPrintIds', [(string) $ana->id, (string) $bruno->id])
+        ->set('search', 'Nobody by this name')
+        ->assertSee(route('appointments.attendance-sheets', [
+            'current_team' => $team,
+            'date' => today()->toDateString(),
+            'print' => 'sheets',
+            'ids' => [$ana->id, $bruno->id],
+        ]))
+        ->set('search', '')
+        ->assertSet('selectedPrintIds', [(string) $ana->id, (string) $bruno->id]);
+});
+
+test('searching for someone without a sheet keeps offering the sheets already picked to print', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $sheet = Appointment::factory()->for($team)->waiting()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+        'assisted_person_id' => AssistedPerson::factory()->for($team)->create(['name' => 'Ana Souza']),
+    ]);
+    Appointment::factory()->for($team)->inPerson()->create([
+        'assisted_person_id' => AssistedPerson::factory()->for($team)->create(['name' => 'Bruno Lima']),
+        'scheduled_on' => today(),
+    ]);
+
+    Livewire::test('pages::appointments.index')
+        ->set('selectedPrintIds', [(string) $sheet->id])
+        ->set('search', 'Bruno')
+        ->assertSee(route('appointments.attendance-sheets', [
+            'current_team' => $team,
+            'date' => today()->toDateString(),
+            'print' => 'sheets',
+            'ids' => [$sheet->id],
+        ]));
+});
+
+test('clearing the picked appointments offers to print only what the search lists again', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    Appointment::factory()->for($team)->waiting()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+        'assisted_person_id' => AssistedPerson::factory()->for($team)->create(['name' => 'Ana Souza']),
+    ]);
+    $listed = Appointment::factory()->for($team)->inPerson()->create([
+        'assisted_person_id' => AssistedPerson::factory()->for($team)->create(['name' => 'Bruno Lima']),
+        'scheduled_on' => today(),
+    ]);
+
+    Livewire::test('pages::appointments.index')
+        ->set('search', 'Bruno')
+        ->set('selectedPrintIds', [(string) $listed->id])
+        ->assertSeeHtml('data-test="appointments-print-menu"')
+        ->call('clearPrintSelection')
+        ->assertSet('selectedPrintIds', [])
+        ->assertDontSeeHtml('data-test="appointments-print-menu"');
+});
+
+test('filtering the appointments forgets the ones picked to print that the filter leaves out', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    [$kept, $leftOut] = Appointment::factory()->count(2)->for($team)->inPerson()->create(['scheduled_on' => today()]);
+
+    Livewire::test('pages::appointments.index')
+        ->set('selectedPrintIds', [(string) $kept->id, (string) $leftOut->id])
+        ->set('appointmentTypeIds', [(string) $kept->appointment_type_id])
+        ->assertSet('selectedPrintIds', [(string) $kept->id]);
+});
+
 test('the appointments list offers to print the list and both from the print button dropdown', function () {
     [, $team] = actingAsTeamMember(TeamRole::Owner);
     $sheet = Appointment::factory()->for($team)->waiting()->create([
