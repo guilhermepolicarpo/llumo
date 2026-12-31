@@ -191,6 +191,17 @@ new class extends Component
         $this->resetPage();
     }
 
+    /**
+     * Forget the appointments picked to print.
+     *
+     * Done here rather than with $set, which empties the picks in the browser right away: a search response still on its
+     * way would then bring a row back ticked, with nothing left to untick it.
+     */
+    public function clearPrintSelection(): void
+    {
+        $this->reset('selectedPrintIds');
+    }
+
     #[On('appointment-action-confirmed')]
     public function perform(PerformAppointmentAction $performAppointmentAction, int $appointmentId, ?AppointmentAction $action): void
     {
@@ -640,9 +651,12 @@ new class extends Component
             @php
                 $printParams = ['date' => $this->filteredDate->toDateString()];
                 $printHref = fn (AppointmentPrint $print): string => route('appointments.attendance-sheets', [...$printParams, 'print' => $print->value, 'ids' => $offeredIds[$print->value]]);
-                // The main button prints the sheets, or the list when nobody waits for one; the dropdown prints the rest when there are both.
-                $mainPrint = $offeredIds['sheets'] !== [] ? AppointmentPrint::Sheets : AppointmentPrint::List;
-                $menuPrints = $offeredIds['sheets'] !== [] && $offeredIds['list'] !== [] ? [AppointmentPrint::List, AppointmentPrint::Both] : [];
+                // The main button prints the sheets, or the list when nobody picked, or listed when none is, waits for one; the dropdown prints the rest when there are both.
+                $sheetIdsToPrint = $this->selectedPrintIds === [] ? $offeredIds['sheets'] : array_intersect($offeredIds['sheets'], $this->selectedPrintIds);
+                $mainPrint = $sheetIdsToPrint !== [] ? AppointmentPrint::Sheets : AppointmentPrint::List;
+                $menuPrints = $offeredIds['sheets'] !== [] && $offeredIds['list'] !== []
+                    ? [$mainPrint === AppointmentPrint::Sheets ? AppointmentPrint::List : AppointmentPrint::Sheets, AppointmentPrint::Both]
+                    : [];
             @endphp
             {{-- Each option prints the picked appointments of its kind, or all of them when none is picked. Ids always go along, since the print follows the filters.
                  Alpine keeps its state and bindings across Livewire updates, so the key rebuilds it whenever the printable appointments change. --}}
@@ -681,7 +695,7 @@ new class extends Component
                     class="cursor-pointer text-sm"
                     x-show="$wire.selectedPrintIds.length"
                     x-cloak
-                    wire:click="$set('selectedPrintIds', [])"
+                    wire:click="clearPrintSelection"
                     data-test="appointments-clear-print-selection"
                     >
                     {{ __('Clear selection') }}
@@ -707,7 +721,13 @@ new class extends Component
 
                     @if ($menuPrints !== [])
                         <flux:dropdown position="bottom" align="end">
-                            <flux:button icon="chevron-down" icon:variant="outline" :aria-label="__('More print options')" data-test="appointments-print-menu" />
+                            <flux:button
+                                icon="chevron-down"
+                                icon:variant="outline"
+                                :aria-label="__('More print options')"
+                                x-bind:disabled="! available({{ Js::from($menuPrints[0]->value) }})"
+                                data-test="appointments-print-menu"
+                            />
 
                             <flux:menu>
                                 @foreach ($menuPrints as $menuPrint)

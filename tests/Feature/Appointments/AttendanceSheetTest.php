@@ -575,6 +575,31 @@ test('searching for someone without a sheet keeps offering the sheets already pi
         ]));
 });
 
+test('picking only people without a sheet offers to print the list, even when someone else waits for a sheet', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    Appointment::factory()->for($team)->waiting()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+        'assisted_person_id' => AssistedPerson::factory()->for($team)->create(['name' => 'Ana Souza']),
+    ]);
+    $listed = Appointment::factory()->for($team)->inPerson()->create([
+        'assisted_person_id' => AssistedPerson::factory()->for($team)->create(['name' => 'Bruno Lima']),
+        'scheduled_on' => today(),
+    ]);
+
+    $component = Livewire::test('pages::appointments.index')
+        ->set('search', 'Bruno')
+        ->set('selectedPrintIds', [(string) $listed->id])
+        ->assertSeeHtml('data-test="appointments-print-sheets-item"')
+        ->assertDontSeeHtml('data-test="appointments-print-list-item"');
+
+    $component->call('clearPrintSelection')
+        ->assertSet('selectedPrintIds', [])
+        ->assertDontSeeHtml('data-test="appointments-print-sheets-item"');
+
+    $component->set('search', '')
+        ->assertSeeHtml('data-test="appointments-print-list-item"');
+});
+
 test('filtering the appointments forgets the ones picked to print that the filter leaves out', function () {
     [, $team] = actingAsTeamMember(TeamRole::Owner);
     [$kept, $leftOut] = Appointment::factory()->count(2)->for($team)->inPerson()->create(['scheduled_on' => today()]);
