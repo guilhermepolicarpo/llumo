@@ -188,14 +188,15 @@ export default function registerCatalogPicker(Alpine) {
          * so the same results stay listed for choosing more than one of them.
          *
          * Does nothing while the picker is closed, as when a selected entry is removed from the trigger, or once the
-         * user has moved on to another field. On touch devices the focus is not moved, as that would bring the
-         * on-screen keyboard up over the list: the text is selected when the search is next tapped instead.
+         * user has moved on to another field, such as the detail of an entry. On touch devices the focus is not moved,
+         * as that would bring the on-screen keyboard up over the list: the text is selected when the search is next
+         * tapped instead.
          */
         focusSearch() {
-            const { search, panel } = this.$refs;
+            const { search, control } = this.$refs;
             const focused = document.activeElement;
 
-            if (! this.open || (focused !== document.body && ! panel.contains(focused))) {
+            if (! this.open || (focused !== document.body && ! control.contains(focused))) {
                 return;
             }
 

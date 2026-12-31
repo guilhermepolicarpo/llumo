@@ -53,7 +53,7 @@
     ])
 
     {{-- data-picker-trigger shares the Flux inputs' focus style (resources/css/app.css) while the picker is open or focused from the keyboard. --}}
-    <div class="relative">
+    <div x-ref="control" class="relative">
         @if ($multiple)
             <div
                 x-on:click="toggle()"
@@ -108,7 +108,6 @@
 
         <div
             wire:ignore
-            x-ref="panel"
             x-show="open"
             x-cloak
             x-transition.opacity.duration.100ms
