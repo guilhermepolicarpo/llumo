@@ -1,7 +1,8 @@
 {{-- editAs places the Edit entry: 'menu' (dropdown item), 'button' (visible button), or null (hidden). --}}
 {{-- menuFirst places the dropdown before the buttons; menuApart also pushes it to the opposite edge of the row. --}}
 {{-- emphasizeMain paints the next-step button (attend, receive, start, complete) as primary; the attend button is always primary. --}}
-@props(['appointment', 'size' => 'base', 'editAs' => 'menu', 'menuFirst' => false, 'menuApart' => false,'emphasizeMain' => false])
+{{-- listParameters tells the edit and attend pages which list to go back to, such as the pending one. --}}
+@props(['appointment', 'listParameters' => [], 'size' => 'base', 'editAs' => 'menu', 'menuFirst' => false, 'menuApart' => false,'emphasizeMain' => false])
 
 @use('App\Enums\AppointmentAction')
 
@@ -29,7 +30,7 @@
             :size="$size"
             icon="pencil"
             icon:variant="outline"
-            :href="route('appointments.edit', ['appointment' => $appointment])"
+            :href="route('appointments.edit', ['appointment' => $appointment, ...$listParameters])"
             wire:navigate
             data-test="appointment-edit-button"
             >
@@ -43,7 +44,7 @@
             :size="$size"
             :icon="$startsAttendance ? 'play' : 'clipboard-document-list'"
             icon:variant="outline"
-            :href="route('appointments.attend', ['appointment' => $appointment])"
+            :href="route('appointments.attend', ['appointment' => $appointment, ...$listParameters])"
             wire:navigate
             data-test="appointment-attend-button"
             >
@@ -94,7 +95,7 @@
                     @endif
 
                     @if ($editAs === 'menu')
-                        <flux:menu.item as="a" href="{{ route('appointments.edit', ['appointment' => $appointment]) }}" wire:navigate icon="pencil" icon:variant="outline" data-test="appointment-edit-menu-item">
+                        <flux:menu.item as="a" href="{{ route('appointments.edit', ['appointment' => $appointment, ...$listParameters]) }}" wire:navigate icon="pencil" icon:variant="outline" data-test="appointment-edit-menu-item">
                             {{ __('Edit') }}
                         </flux:menu.item>
                     @endif

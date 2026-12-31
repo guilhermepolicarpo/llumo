@@ -4,6 +4,7 @@ use App\Actions\Appointments\PerformAppointmentAction;
 use App\Actions\Appointments\UpdateAppointment;
 use App\Concerns\InteractsWithAppointmentActions;
 use App\Concerns\InteractsWithAppointmentForm;
+use App\Concerns\ReturnsToAppointmentsList;
 use App\Enums\AppointmentAction;
 use App\Models\Appointment;
 use App\Rules\AppointmentRules;
@@ -16,6 +17,7 @@ new class extends Component
 {
     use InteractsWithAppointmentActions;
     use InteractsWithAppointmentForm;
+    use ReturnsToAppointmentsList;
 
     public Appointment $appointment;
 
@@ -31,6 +33,8 @@ new class extends Component
         $this->assistedPersonId = $appointment->assisted_person_id;
         $this->scheduledOn = $appointment->scheduled_on->toDateString();
         $this->notes = $appointment->notes ?? '';
+
+        $this->rememberAppointmentsList($appointment->scheduled_on->toDateString());
     }
 
     public function updateAppointment(UpdateAppointment $updateAppointment): void
@@ -55,13 +59,13 @@ new class extends Component
         abort_unless($appointmentId === $this->appointment->id, 404);
 
         if ($this->performAppointmentAction($performAppointmentAction, $this->appointment, $action)) {
-            $this->redirectToAppointmentDay($this->appointment);
+            $this->redirectToAppointmentsList();
         }
     }
 
     public function appointmentDeleted(): void
     {
-        $this->redirectToAppointmentDay($this->appointment);
+        $this->redirectToAppointmentsList();
     }
 
     /**
@@ -79,8 +83,8 @@ new class extends Component
 }; ?>
 
 <section class="w-full">
-    <x-page-header :heading="__('Edit appointment')" :subheading="__('Update the details of this appointment')" :back-href="route('appointments.index', ['date' => $appointment->scheduled_on->toDateString()])" :back-label="__('Appointments')">
-        <x-pages::appointments.action-buttons :appointment="$appointment" :edit-as="null" menu-first />
+    <x-page-header :heading="__('Edit appointment')" :subheading="__('Update the details of this appointment')" :back-href="route('appointments.index', $listParameters)" :back-label="__('Appointments')">
+        <x-pages::appointments.action-buttons :appointment="$appointment" :edit-as="null" :list-parameters="$listParameters" menu-first />
     </x-page-header>
 
     <form wire:submit="updateAppointment" class="max-w-xl space-y-6">
@@ -95,7 +99,7 @@ new class extends Component
         />
 
         <div class="flex justify-end gap-2">
-            <flux:button variant="ghost" :href="route('appointments.index', ['date' => $appointment->scheduled_on->toDateString()])" wire:navigate>
+            <flux:button variant="ghost" :href="route('appointments.index', $listParameters)" wire:navigate>
                 {{ __('Cancel') }}
             </flux:button>
 

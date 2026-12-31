@@ -5,6 +5,7 @@ use App\Actions\Appointments\SaveAppointmentRecord;
 use App\Actions\Appointments\SaveAppointmentRecordDraft;
 use App\Concerns\InteractsWithAppointmentActions;
 use App\Concerns\InteractsWithAppointmentRecordForm;
+use App\Concerns\ReturnsToAppointmentsList;
 use App\Enums\AppointmentAction;
 use App\Enums\AppointmentStatus;
 use App\Enums\Catalog;
@@ -24,6 +25,7 @@ new class extends Component
 {
     use InteractsWithAppointmentActions;
     use InteractsWithAppointmentRecordForm;
+    use ReturnsToAppointmentsList;
 
     public Appointment $appointment;
 
@@ -37,6 +39,7 @@ new class extends Component
     {
         Gate::authorize('view', [AppointmentRecord::class, $appointment]);
 
+        $this->rememberAppointmentsList($appointment->scheduled_on->toDateString());
         $this->openedAt = now();
 
         if (AppointmentAction::Start->isAvailableFor($appointment) && Gate::allows('perform', [$appointment, AppointmentAction::Start]) && $performAppointmentAction->handle($appointment, AppointmentAction::Start, Auth::user())) {
@@ -98,7 +101,7 @@ new class extends Component
 
         Flux::toast(variant: 'success', text: __('Appointment completed.'));
 
-        $this->redirectToAppointmentDay($this->appointment);
+        $this->redirectToAppointmentsList();
     }
 
     /**
@@ -114,7 +117,7 @@ new class extends Component
             return;
         }
 
-        $this->redirectToAppointmentDay($this->appointment);
+        $this->redirectToAppointmentsList();
     }
 
     #[Computed]
@@ -195,7 +198,7 @@ new class extends Component
     <x-page-header
         :heading="__('Appointment record')"
         :subheading="$this->canUpdate ? __('Record what was done in this appointment') : __('See what was recorded in this appointment')"
-        :back-href="route('appointments.index', ['date' => $appointment->scheduled_on->toDateString()])"
+        :back-href="route('appointments.index', $listParameters)"
         :back-label="__('Appointments')"
     >
         <div class="flex flex-wrap items-center gap-3">

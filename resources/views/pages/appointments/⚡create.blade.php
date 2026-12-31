@@ -2,6 +2,7 @@
 
 use App\Actions\Appointments\CreateAppointment;
 use App\Concerns\InteractsWithAppointmentForm;
+use App\Concerns\ReturnsToAppointmentsList;
 use App\Models\Appointment;
 use App\Rules\AppointmentRules;
 use Flux\Flux;
@@ -9,18 +10,12 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
-use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 new class extends Component
 {
     use InteractsWithAppointmentForm;
-
-    /**
-     * The day the appointments list goes back to when the form is left without saving.
-     */
-    #[Locked]
-    public string $listedDate = '';
+    use ReturnsToAppointmentsList;
 
     public function mount(): void
     {
@@ -30,7 +25,7 @@ new class extends Component
 
         $this->prefillFromQuery();
 
-        $this->listedDate = $this->scheduledOn;
+        $this->rememberAppointmentsList($this->scheduledOn);
     }
 
     /**
@@ -64,7 +59,7 @@ new class extends Component
 
         Flux::toast(variant: 'success', text: __('Appointment created.'));
 
-        $this->redirectRoute('appointments.index', ['date' => $appointment->scheduled_on->toDateString()], navigate: true);
+        $this->redirectToAppointmentDay($appointment);
     }
 
     public function render()
@@ -74,7 +69,7 @@ new class extends Component
 }; ?>
 
 <section class="w-full">
-    <x-page-header :heading="__('New appointment')" :subheading="__('Schedule an assisted person for an appointment')" :back-href="route('appointments.index', ['date' => $listedDate])" :back-label="__('Appointments')" />
+    <x-page-header :heading="__('New appointment')" :subheading="__('Schedule an assisted person for an appointment')" :back-href="route('appointments.index', $listParameters)" :back-label="__('Appointments')" />
 
     <form wire:submit="createAppointment" class="max-w-xl space-y-6">
         <x-pages::appointments.form
@@ -88,7 +83,7 @@ new class extends Component
         />
 
         <div class="flex justify-end gap-2">
-            <flux:button variant="ghost" :href="route('appointments.index', ['date' => $listedDate])" wire:navigate>
+            <flux:button variant="ghost" :href="route('appointments.index', $listParameters)" wire:navigate>
                 {{ __('Cancel') }}
             </flux:button>
 

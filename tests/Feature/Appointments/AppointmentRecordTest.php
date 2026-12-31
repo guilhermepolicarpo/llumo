@@ -140,6 +140,26 @@ test('whoever records an appointment someone else attends takes it over from whe
     'completing' => ['complete', AppointmentStatus::Completed],
 ]);
 
+test('finishing or returning to the queue an appointment opened from the pending list goes back to it', function (string $method) {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+    $appointment = Appointment::factory()->for($team)->inPerson()->inProgress()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+        'scheduled_on' => today()->subDay(),
+    ]);
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    Livewire::withQueryParams(['pending' => 1])
+        ->test('pages::appointments.attend', ['appointment' => $appointment])
+        ->assertSeeHtml(route('appointments.index', ['pending' => 1]))
+        ->set('form.mentorId', (string) Mentor::factory()->for($team)->create()->id)
+        ->call($method)
+        ->assertHasNoErrors()
+        ->assertRedirect(route('appointments.index', ['pending' => 1]));
+})->with(['complete', 'returnToQueue']);
+
 test('returning to the queue keeps the unsaved record as a draft', function () {
     $user = User::factory()->create();
     $team = teamOwnedBy($user);

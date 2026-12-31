@@ -91,6 +91,24 @@ test('scheduling from a listed day opens the form on that day and goes back to i
         ->assertSeeHtml(route('appointments.index', ['date' => $date]));
 });
 
+test('leaving the schedule form goes back to the list it was opened from', function (array $query, array $listParameters) {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    Livewire::withQueryParams($query)
+        ->test('pages::appointments.create')
+        ->assertSet('scheduledOn', today()->toDateString())
+        ->assertSeeHtml(route('appointments.index', $listParameters));
+})->with([
+    'a past day' => fn () => [['date' => today()->subDay()->toDateString()], ['date' => today()->subDay()->toDateString()]],
+    'the pending list' => fn () => [['pending' => 1], ['pending' => 1]],
+    'an invalid day' => fn () => [['date' => 'amanhã'], ['date' => today()->toDateString()]],
+    'no list' => fn () => [[], ['date' => today()->toDateString()]],
+]);
+
 test('the schedule form ignores an assisted person of another team and an invalid or past date in its link', function (string $date) {
     $user = User::factory()->create();
     $team = teamOwnedBy($user);
