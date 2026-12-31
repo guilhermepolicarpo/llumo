@@ -575,7 +575,7 @@ test('searching for someone without a sheet keeps offering the sheets already pi
         ]));
 });
 
-test('picking only people without a sheet offers to print the list, even when someone else waits for a sheet', function () {
+test('clearing the picked appointments offers to print only what the search lists again', function () {
     [, $team] = actingAsTeamMember(TeamRole::Owner);
     Appointment::factory()->for($team)->waiting()->create([
         'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
@@ -586,18 +586,13 @@ test('picking only people without a sheet offers to print the list, even when so
         'scheduled_on' => today(),
     ]);
 
-    $component = Livewire::test('pages::appointments.index')
+    Livewire::test('pages::appointments.index')
         ->set('search', 'Bruno')
         ->set('selectedPrintIds', [(string) $listed->id])
-        ->assertSeeHtml('data-test="appointments-print-sheets-item"')
-        ->assertDontSeeHtml('data-test="appointments-print-list-item"');
-
-    $component->call('clearPrintSelection')
+        ->assertSeeHtml('data-test="appointments-print-menu"')
+        ->call('clearPrintSelection')
         ->assertSet('selectedPrintIds', [])
-        ->assertDontSeeHtml('data-test="appointments-print-sheets-item"');
-
-    $component->set('search', '')
-        ->assertSeeHtml('data-test="appointments-print-list-item"');
+        ->assertDontSeeHtml('data-test="appointments-print-menu"');
 });
 
 test('filtering the appointments forgets the ones picked to print that the filter leaves out', function () {
