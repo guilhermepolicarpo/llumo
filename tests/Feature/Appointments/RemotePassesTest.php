@@ -177,7 +177,7 @@ test('members print the remote pass sheet with a card per pass type and the assi
                 'Rua das Acácias, 120',
                 'Ribeirão Preto - SP',
                 'Passe com todos',
-                'Quartas-feiras · 20h às 20h30',
+                'Quarta · 20h às 20h30',
                 'das 20h às 20h30',
                 'Passe com 3 médiuns',
             )
@@ -212,10 +212,10 @@ test('the pass room card names the weekdays of the chosen dates', function (arra
 
     Pdf::assertRespondedWithPdf(fn (PdfBuilder $pdf) => str_contains($pdf->getHtml(), '<div class="card-schedule">'.$schedule.'</div>'));
 })->with([
-    'all on another weekday' => [['2026-11-13', '2026-11-20', '2026-11-27'], 'Sextas-feiras · 20h às 20h30'],
-    'on different weekdays' => [['2026-11-13', '2026-11-18', '2026-11-20'], 'Quartas-feiras e sextas-feiras · 20h às 20h30'],
-    'some left blank' => [['2026-11-13'], 'Sextas-feiras · 20h às 20h30'],
-    'all left blank' => [[], 'Quartas-feiras · 20h às 20h30'],
+    'all on another weekday' => [['2026-11-13', '2026-11-20', '2026-11-27'], 'Sexta · 20h às 20h30'],
+    'on different weekdays' => [['2026-11-13', '2026-11-18', '2026-11-20'], 'Quarta e sexta · 20h às 20h30'],
+    'some left blank' => [['2026-11-13'], 'Sexta · 20h às 20h30'],
+    'all left blank' => [[], 'Quarta · 20h às 20h30'],
 ]);
 
 test('the remote pass sheet is printable only for a saved record with a remote pass', function (Closure $prescribe, int $status) {
