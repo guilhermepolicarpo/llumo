@@ -73,30 +73,17 @@ test('the schedule form can open with the assisted person and date already chose
         ->assertSet('scheduledOn', today()->addWeek()->toDateString());
 });
 
-test('scheduling from a listed day opens the form on that day and goes back to it when left', function () {
-    $user = User::factory()->create();
-    $team = teamOwnedBy($user);
+test('the new appointment button carries the listed day', function () {
+    actingAsTeamMember(TeamRole::Owner);
     $date = today()->addWeek()->toDateString();
-
-    $this->actingAs($user);
-    $user->switchTeam($team);
 
     Livewire::withQueryParams(['date' => $date])
         ->test('pages::appointments.index')
         ->assertSeeHtml(route('appointments.create', ['date' => $date]));
-
-    Livewire::withQueryParams(['date' => $date])
-        ->test('pages::appointments.create')
-        ->set('scheduledOn', today()->addMonth()->toDateString())
-        ->assertSeeHtml(route('appointments.index', ['date' => $date]));
 });
 
 test('leaving the schedule form goes back to the list it was opened from', function (array $query, array $listParameters) {
-    $user = User::factory()->create();
-    $team = teamOwnedBy($user);
-
-    $this->actingAs($user);
-    $user->switchTeam($team);
+    actingAsTeamMember(TeamRole::Owner);
 
     Livewire::withQueryParams($query)
         ->test('pages::appointments.create')

@@ -438,15 +438,11 @@ test('the index opens the pending list or the day named in the link', function (
 });
 
 test('the pending list links to its appointments in a way that leads back to it', function () {
-    $user = User::factory()->create();
-    $team = teamOwnedBy($user);
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
     $appointment = Appointment::factory()->for($team)->remote()->create([
         'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
         'scheduled_on' => today()->subDay(),
     ]);
-
-    $this->actingAs($user);
-    $user->switchTeam($team);
 
     $editUrl = route('appointments.edit', ['appointment' => $appointment, 'pending' => 1]);
     $attendUrl = route('appointments.attend', ['appointment' => $appointment, 'pending' => 1]);
@@ -461,12 +457,8 @@ test('the pending list links to its appointments in a way that leads back to it'
 });
 
 test('actions and deletion on an appointment opened from the pending list go back to it', function () {
-    $user = User::factory()->create();
-    $team = teamOwnedBy($user);
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
     [$canceled, $deleted] = Appointment::factory()->count(2)->for($team)->remote()->create(['scheduled_on' => today()->subDay()]);
-
-    $this->actingAs($user);
-    $user->switchTeam($team);
 
     Livewire::withQueryParams(['pending' => 1])
         ->test('pages::appointments.edit', ['appointment' => $canceled])
@@ -480,13 +472,9 @@ test('actions and deletion on an appointment opened from the pending list go bac
 });
 
 test('rescheduling an appointment opened from the pending list goes to its new day', function () {
-    $user = User::factory()->create();
-    $team = teamOwnedBy($user);
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
     $appointment = Appointment::factory()->for($team)->inPerson()->create(['scheduled_on' => today()->subDay()]);
     $newDate = today()->addWeek()->toDateString();
-
-    $this->actingAs($user);
-    $user->switchTeam($team);
 
     Livewire::withQueryParams(['pending' => 1])
         ->test('pages::appointments.edit', ['appointment' => $appointment])
