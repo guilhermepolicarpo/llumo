@@ -68,6 +68,12 @@ class AppointmentRecord extends Model
     public const array RETURN_INTERVALS_DAYS = [15, 20, 30, 60];
 
     /**
+     * How many infiltrations in a row a center records without scheduling their removal before new records start with
+     * it turned off. A few of them may just be direct infiltrations, so one alone does not tell.
+     */
+    public const int UNSCHEDULED_REMOVALS_TO_TURN_OFF = 5;
+
+    /**
      * The model's default values for attributes.
      *
      * @var array<string, mixed>

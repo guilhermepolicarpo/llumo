@@ -479,12 +479,29 @@ trait InteractsWithAppointmentRecordForm
         $this->form->reset();
         $this->form->returnAppointmentTypeId = $this->appointment->appointmentType->trashed() ? '' : (string) $this->appointment->appointment_type_id;
         $this->form->removalAppointmentTypeId = (string) ($this->lastRemovalAppointmentTypeId() ?? '');
+        $this->form->scheduleRemoval = $this->keepsTrackOfRemovals();
 
         if ($record !== null) {
             $this->form->fillFromRecord($record);
         }
 
         $this->addBlankPassPrescriptionWhenEmpty();
+    }
+
+    /**
+     * Determine whether this team keeps track of the infiltration removals, so the form starts with the choice the
+     * center usually makes: it does unless none of its latest infiltrations had the removal scheduled.
+     */
+    protected function keepsTrackOfRemovals(): bool
+    {
+        $latestChoices = AppointmentRecord::query()
+            ->whereRelation('appointment', 'team_id', $this->appointment->team_id)
+            ->whereNotNull('infiltration_site')
+            ->latest('id')
+            ->limit(AppointmentRecord::UNSCHEDULED_REMOVALS_TO_TURN_OFF)
+            ->pluck('schedule_infiltration_removal');
+
+        return $latestChoices->count() < AppointmentRecord::UNSCHEDULED_REMOVALS_TO_TURN_OFF || $latestChoices->contains(true);
     }
 
     /**

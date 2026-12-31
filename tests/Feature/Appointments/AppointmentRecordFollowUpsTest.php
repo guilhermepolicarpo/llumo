@@ -419,6 +419,37 @@ test('the removal type is learned from the last removal the team scheduled', fun
         ->assertSet('form.removalAppointmentTypeId', (string) $removalType->id);
 });
 
+test('a new record starts with the removal turned off once the center stops scheduling them', function (array $choices, bool $schedulesRemoval) {
+    [, $appointment, $team] = attendRecordAppointment();
+
+    foreach ($choices as $choice) {
+        AppointmentRecord::factory()->for(Appointment::factory()->for($team))->create(['infiltration_site' => 'Braço', 'schedule_infiltration_removal' => $choice]);
+    }
+
+    AppointmentRecord::factory()->for(Appointment::factory()->for($team))->create(['schedule_infiltration_removal' => true]);
+    AppointmentRecord::factory()->create(['infiltration_site' => 'Braço', 'schedule_infiltration_removal' => true]);
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
+        ->assertSet('form.scheduleRemoval', $schedulesRemoval);
+})->with([
+    'no infiltration yet' => [[], true],
+    'fewer than five turned off' => [[false, false, false, false], true],
+    'the last five turned off' => [[true, false, false, false, false, false], false],
+    'one of the last five turned on' => [[false, false, true, false, false], true],
+]);
+
+test('a saved record keeps its removal turned on in a center that usually turns it off', function () {
+    [, $appointment, $team] = attendRecordAppointment();
+    AppointmentRecord::factory()->for($appointment)->create(['infiltration_site' => 'Braço', 'infiltration_remove_at' => '2026-09-23']);
+
+    foreach (range(1, 5) as $ignored) {
+        AppointmentRecord::factory()->for(Appointment::factory()->for($team))->create(['infiltration_site' => 'Braço', 'schedule_infiltration_removal' => false]);
+    }
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
+        ->assertSet('form.scheduleRemoval', true);
+});
+
 test('the return date shows how many appointments of the return type it already has and the places left', function () {
     [$component, $appointment, $team] = attendRecordAppointment();
     $appointment->appointmentType->update(['name' => 'Tratamento de Cura', 'daily_limit' => 3]);
