@@ -531,19 +531,15 @@ new class extends Component
                         --}}
                         <div class="@container">
                             <div class="grid items-start gap-4 @2xl:grid-cols-2">
-                                <div class="@2xl:col-span-2">
-                                    <flux:input wire:model.live.blur="form.infiltrationSite" :label="__('Site or reason')" :placeholder="__('E.g. Right arm or emotional state')" data-test="appointment-record-infiltration-site-input" />
-                                </div>
+                                <flux:input wire:model.live.blur="form.infiltrationSite" :label="__('Site or reason')" :placeholder="__('E.g. Right arm or emotional state')" data-test="appointment-record-infiltration-site-input" />
 
-                                <div class="@2xl:col-span-2">
-                                    <flux:switch
-                                        wire:model.live="form.scheduleRemoval"
-                                        :label="__('Schedule the removal')"
-                                        :description="__('Turn it off for a direct infiltration, or when the center does not keep track of the removal.')"
-                                        align="left"
-                                        data-test="appointment-record-schedule-removal-switch"
-                                    />
-                                </div>
+                                <flux:switch
+                                    wire:model.live="form.scheduleRemoval"
+                                    :label="__('Schedule the removal')"
+                                    :description="__('Turn it off for a direct infiltration, or when the center does not keep track of the removal.')"
+                                    align="left"
+                                    data-test="appointment-record-schedule-removal-switch"
+                                />
 
                                 @if ($form->schedulesRemoval())
                                     <flux:field>
