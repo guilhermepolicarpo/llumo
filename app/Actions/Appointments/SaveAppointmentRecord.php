@@ -56,9 +56,7 @@ class SaveAppointmentRecord
             ]);
 
             // Only older records tell where the infiltration is removed: another place no longer holds once it is scheduled here.
-            $removedElsewhere = $record->infiltration_removal_place !== InfiltrationRemovalPlace::AtTheCenter;
-
-            if ($record->infiltration_site === null || ($record->schedule_infiltration_removal && $removedElsewhere)) {
+            if ($record->infiltration_site === null || ($record->schedule_infiltration_removal && $record->infiltration_removal_place !== InfiltrationRemovalPlace::AtTheCenter)) {
                 $record->infiltration_removal_place = null;
             }
 

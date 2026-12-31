@@ -243,7 +243,7 @@ trait InteractsWithAppointmentRecordForm
      */
     protected function suggestRemovalDate(): void
     {
-        if (trim($this->form->infiltrationSite) === '' || $this->form->infiltrationRemoveAt !== '' || ! $this->form->scheduleRemoval) {
+        if (! $this->form->schedulesRemoval() || $this->form->infiltrationRemoveAt !== '') {
             return;
         }
 
@@ -253,8 +253,7 @@ trait InteractsWithAppointmentRecordForm
             ? $removalType->nextOfferedDayFrom($this->appointment->scheduled_on->addDay())
             : $this->appointment->scheduled_on->addDays(3);
 
-        $this->form->infiltrationRemoveAt = $removeOn->toDateString();
-        $this->fillFollowUpTimes();
+        $this->form->infiltrationRemoveAt = AppointmentRecordForm::joinFollowUp($removeOn->toDateString(), $removalType?->startTimeOn($removeOn));
     }
 
     /**
