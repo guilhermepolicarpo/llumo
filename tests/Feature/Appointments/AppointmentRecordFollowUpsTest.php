@@ -2,7 +2,6 @@
 
 use App\Enums\AppointmentMode;
 use App\Enums\AppointmentStatus;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Enums\Weekday;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
@@ -10,6 +9,7 @@ use App\Models\AppointmentType;
 use App\Models\Mentor;
 use App\Models\Team;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -359,39 +359,13 @@ test('a record that no longer wants its removal scheduled takes it off the sched
         ->and($appointment->record->fresh()->infiltration_removal_appointment_id)->toBeNull();
 });
 
-test('a record that told the infiltration is removed elsewhere keeps the place until its removal is scheduled', function () {
-    [, $appointment, $team] = attendRecordAppointment();
-    AppointmentRecord::factory()->for($appointment)->create([
-        'mentor_id' => Mentor::factory()->for($team),
-        'infiltration_site' => 'Braço direito',
-        'infiltration_removal_place' => InfiltrationRemovalPlace::AtHome,
-        'schedule_infiltration_removal' => false,
-    ]);
-
-    $component = Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
-        ->call('save')
-        ->assertHasNoErrors();
-
-    expect($appointment->record->fresh()->infiltration_removal_place)->toBe(InfiltrationRemovalPlace::AtHome);
-
-    $component
-        ->set('form.scheduleRemoval', true)
-        ->set('form.removalAppointmentTypeId', (string) AppointmentType::factory()->for($team)->create()->id)
-        ->call('save')
-        ->assertHasNoErrors();
-
-    expect($appointment->record->fresh()->infiltration_removal_place)->toBeNull()
-        ->and(followUpsOf($appointment)->count())->toBe(1);
-});
-
-test('saving a record that told the infiltration is removed at the center keeps its removal and its place', function () {
+test('saving a record again keeps the infiltration removal it already scheduled', function () {
     [, $appointment, $team] = attendRecordAppointment();
     $removal = Appointment::factory()->for($team)->create(['assisted_person_id' => $appointment->assisted_person_id, 'scheduled_on' => '2026-09-23']);
     AppointmentRecord::factory()->for($appointment)->create([
         'mentor_id' => Mentor::factory()->for($team),
         'infiltration_site' => 'Braço direito',
         'infiltration_remove_at' => '2026-09-23',
-        'infiltration_removal_place' => InfiltrationRemovalPlace::AtTheCenter,
         'infiltration_removal_appointment_id' => $removal,
     ]);
 
@@ -401,21 +375,22 @@ test('saving a record that told the infiltration is removed at the center keeps 
         ->assertHasNoErrors();
 
     expect(followUpsOf($appointment)->sole()->id)->toBe($removal->id)
-        ->and($appointment->record->fresh())
-        ->infiltration_removal_appointment_id->toBe($removal->id)
-        ->infiltration_removal_place->toBe(InfiltrationRemovalPlace::AtTheCenter);
+        ->and($appointment->record->fresh()->infiltration_removal_appointment_id)->toBe($removal->id);
 });
 
-test('the records filled before the removal could be turned off only schedule the removals made at the center', function (array $attributes, bool $schedulesRemoval) {
-    $migration = require database_path('migrations/2026_12_31_162451_add_schedule_infiltration_removal_to_appointment_records_table.php');
-    $migration->down();
+test('the records that told where the infiltration is removed lose only the place, and just the ones at the center schedule it', function (array $attributes, bool $schedulesRemoval) {
+    $addSwitch = require database_path('migrations/2026_12_31_162451_add_schedule_infiltration_removal_to_appointment_records_table.php');
+    $dropPlace = require database_path('migrations/2026_12_31_170515_drop_infiltration_removal_place_from_appointment_records_table.php');
+    $dropPlace->down();
+    $addSwitch->down();
     $recordId = DB::table('appointment_records')->insertGetId(['appointment_id' => Appointment::factory()->create()->id, ...$attributes]);
     $before = (array) DB::table('appointment_records')->find($recordId);
 
-    $migration->up();
+    $addSwitch->up();
+    $dropPlace->up();
 
     expect((array) DB::table('appointment_records')->find($recordId))
-        ->toEqual([...$before, 'schedule_infiltration_removal' => (int) $schedulesRemoval])
+        ->toEqual([...Arr::except($before, 'infiltration_removal_place'), 'schedule_infiltration_removal' => (int) $schedulesRemoval])
         ->and(Appointment::query()->count())->toBe(1);
 })->with([
     'removed at the center' => [['infiltration_site' => 'Braço', 'infiltration_remove_at' => '2026-09-23', 'infiltration_removal_place' => 'at_the_center'], true],

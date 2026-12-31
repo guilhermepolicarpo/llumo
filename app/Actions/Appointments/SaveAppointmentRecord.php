@@ -3,7 +3,6 @@
 namespace App\Actions\Appointments;
 
 use App\Concerns\NormalizesBlankStrings;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
 use App\Models\User;
@@ -54,11 +53,6 @@ class SaveAppointmentRecord
                 'return_at' => $this->blankToNull($attributes['return_at']),
                 'observations' => $this->blankToNull($attributes['observations']),
             ]);
-
-            // Only older records tell where the infiltration is removed: another place no longer holds once it is scheduled here.
-            if ($record->infiltration_site === null || ($record->schedule_infiltration_removal && $record->infiltration_removal_place !== InfiltrationRemovalPlace::AtTheCenter)) {
-                $record->infiltration_removal_place = null;
-            }
 
             $this->syncAppointmentRecordFollowUps->handle($appointment, $record, $user, $attributes);
 

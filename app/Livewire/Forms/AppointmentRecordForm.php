@@ -3,7 +3,6 @@
 namespace App\Livewire\Forms;
 
 use App\Concerns\NormalizesBlankStrings;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
 use App\Models\Guidance;
@@ -122,7 +121,7 @@ class AppointmentRecordForm extends Form
         $data['returnAt'] ??= $data['returnOn'] ?? null;
 
         if (filled($data['infiltrationRemovalPlace'] ?? null)) {
-            $data['scheduleRemoval'] ??= $data['infiltrationRemovalPlace'] === InfiltrationRemovalPlace::AtTheCenter->value;
+            $data['scheduleRemoval'] ??= $data['infiltrationRemovalPlace'] === 'at_the_center';
         }
 
         foreach ($this->all() as $property => $current) {
