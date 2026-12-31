@@ -525,45 +525,25 @@ new class extends Component
                         <flux:heading size="lg">{{ __('Infiltration') }}</flux:heading>
 
                         {{--
-                            The fields follow the order of the decision: where it is removed comes before when, so choosing
-                            this center fills in the day and time its removal type takes place, and they are there to check
-                            by the time the date is reached. The side columns squeeze this section, so the columns follow
-                            its own width, and the removal places take a whole line of it.
-
-                            A direct infiltration leaves nothing to remove, so it has no date; one removed here only has
-                            to be dated when its removal is scheduled.
+                            The fields follow the order of the decision: whether the removal is scheduled comes before when,
+                            so the day and time its type takes place are there to check by the time the date is reached.
+                            The side columns squeeze this section, so the columns follow its own width.
                         --}}
                         <div class="@container">
                             <div class="grid items-start gap-4 @2xl:grid-cols-2">
-                                <flux:input wire:model.blur="form.infiltrationSite" :label="__('Site or reason')" :placeholder="__('E.g. Right arm or emotional state')" data-test="appointment-record-infiltration-site-input" />
-
-                                {{-- The removal place is optional, so clicking the chosen place again clears it. Captured before Flux handles the click, the place is still the chosen one. --}}
                                 <div class="@2xl:col-span-2">
-                                    <flux:radio.group
-                                        wire:model.live="form.infiltrationRemovalPlace"
-                                        variant="segmented"
-                                        :label="__('Where it is removed')"
-                                        class="@max-xl:grid! @max-xl:h-auto! @max-xl:auto-rows-[2rem] @max-xl:grid-cols-2"
-                                        x-on:click.capture="if ($event.target.closest('ui-radio')?.checked) { $event.stopPropagation(); $wire.set('form.infiltrationRemovalPlace', '') }"
-                                        data-test="appointment-record-removal-place-radio"
-                                    >
-                                        @foreach ($this->removalPlaces as $placeOption)
-                                            <flux:radio :value="$placeOption['value']" :label="$placeOption['label']" />
-                                        @endforeach
-                                    </flux:radio.group>
+                                    <flux:input wire:model.live.blur="form.infiltrationSite" :label="__('Site or reason')" :placeholder="__('E.g. Right arm or emotional state')" data-test="appointment-record-infiltration-site-input" />
                                 </div>
 
-                                @if ($form->removalPlace()?->schedulesRemoval())
-                                    <div class="@2xl:col-span-2">
-                                        <flux:switch
-                                            wire:model.live="form.scheduleRemoval"
-                                            :label="__('Schedule the removal')"
-                                            :description="__('Turn it off when the center does not keep track of the removal.')"
-                                            align="left"
-                                            data-test="appointment-record-schedule-removal-switch"
-                                        />
-                                    </div>
-                                @endif
+                                <div class="@2xl:col-span-2">
+                                    <flux:switch
+                                        wire:model.live="form.scheduleRemoval"
+                                        :label="__('Schedule the removal')"
+                                        :description="__('Turn it off for a direct infiltration, or when the center does not keep track of the removal.')"
+                                        align="left"
+                                        data-test="appointment-record-schedule-removal-switch"
+                                    />
+                                </div>
 
                                 @if ($form->schedulesRemoval())
                                     <flux:field>
@@ -582,17 +562,15 @@ new class extends Component
                                     </flux:field>
                                 @endif
 
-                                @if ($form->removalPlace()?->hasRemoval() !== false)
-                                    <x-date-input
-                                        wire:model.live="form.infiltrationRemoveAt"
-                                        wire:key="infiltration-remove-at"
-                                        time
-                                        :min="$appointment->scheduled_on->addDay()->toDateString()"
-                                        :label="__('Remove on')"
-                                        :badge="$form->schedulesRemoval() ? null : __('Optional')"
-                                        data-test="appointment-record-infiltration-remove-at-input"
-                                    />
-                                @endif
+                                <x-date-input
+                                    wire:model.live="form.infiltrationRemoveAt"
+                                    wire:key="infiltration-remove-at"
+                                    time
+                                    :min="$appointment->scheduled_on->addDay()->toDateString()"
+                                    :label="__('Remove on')"
+                                    :badge="$form->schedulesRemoval() ? null : __('Optional')"
+                                    data-test="appointment-record-infiltration-remove-at-input"
+                                />
                             </div>
                         </div>
 

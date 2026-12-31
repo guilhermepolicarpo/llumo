@@ -150,15 +150,6 @@ class AppointmentRecord extends Model
     }
 
     /**
-     * Determine whether this center schedules the removal of the infiltration: it is removed here, and whoever filled
-     * the record chose to keep track of it.
-     */
-    public function schedulesInfiltrationRemoval(): bool
-    {
-        return $this->schedule_infiltration_removal && $this->infiltration_removal_place?->schedulesRemoval() === true;
-    }
-
-    /**
      * Get the guidances given as a display string, each followed by its detail when there is one.
      *
      * @return Attribute<string, never>

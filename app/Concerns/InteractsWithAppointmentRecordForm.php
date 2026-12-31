@@ -7,7 +7,6 @@ use App\Actions\AppointmentTypes\CreateAppointmentType;
 use App\Actions\Catalogs\CreateCatalogEntry;
 use App\Enums\AppointmentMode;
 use App\Enums\Catalog;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Livewire\Forms\AppointmentRecordForm;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
@@ -185,15 +184,6 @@ trait InteractsWithAppointmentRecordForm
     }
 
     /**
-     * @return array<int, array{value: string, label: string}>
-     */
-    #[Computed]
-    public function removalPlaces(): array
-    {
-        return InfiltrationRemovalPlace::options();
-    }
-
-    /**
      * Pre-fill the removal date once an infiltration site is given.
      */
     public function updatedFormInfiltrationSite(): void
@@ -222,38 +212,38 @@ trait InteractsWithAppointmentRecordForm
             return;
         }
 
-        if (in_array($property, ['infiltrationRemovalPlace', 'scheduleRemoval'], true)) {
+        if ($property === 'scheduleRemoval') {
             $this->followRemovalChoice();
         }
 
-        if (in_array($property, ['infiltrationRemoveAt', 'infiltrationRemovalPlace', 'scheduleRemoval', 'removalAppointmentTypeId', 'returnAt', 'returnAppointmentTypeId'], true)) {
+        if (in_array($property, ['infiltrationRemoveAt', 'scheduleRemoval', 'removalAppointmentTypeId', 'returnAt', 'returnAppointmentTypeId'], true)) {
             $this->fillFollowUpTimes();
         }
     }
 
     /**
-     * Bring the removal date in line with where the infiltration is removed and whether that is scheduled: the date is
-     * cleared when nobody asked for one, so a mere suggestion is not recorded, and suggested again otherwise.
+     * Bring the removal date in line with whether the removal is scheduled: the date is cleared when it is not, so a
+     * mere suggestion is not recorded, and suggested again when it is.
      */
     protected function followRemovalChoice(): void
     {
-        if (! $this->expectsRemovalDate()) {
-            $this->form->infiltrationRemoveAt = '';
-            $this->resetValidation('form.infiltrationRemoveAt');
+        if ($this->form->scheduleRemoval) {
+            $this->suggestRemovalDate();
 
             return;
         }
 
-        $this->suggestRemovalDate();
+        $this->form->infiltrationRemoveAt = '';
+        $this->resetValidation('form.infiltrationRemoveAt');
     }
 
     /**
-     * Suggest a removal date for an infiltration without one: the first day after the appointment on which the removal
+     * Suggest a date for a removal to be scheduled without one: the first day after the appointment on which the removal
      * type takes place, or three days after the appointment when the type takes place on any day.
      */
     protected function suggestRemovalDate(): void
     {
-        if (trim($this->form->infiltrationSite) === '' || $this->form->infiltrationRemoveAt !== '' || ! $this->expectsRemovalDate()) {
+        if (trim($this->form->infiltrationSite) === '' || $this->form->infiltrationRemoveAt !== '' || ! $this->form->scheduleRemoval) {
             return;
         }
 
@@ -265,21 +255,6 @@ trait InteractsWithAppointmentRecordForm
 
         $this->form->infiltrationRemoveAt = $removeOn->toDateString();
         $this->fillFollowUpTimes();
-    }
-
-    /**
-     * Determine whether the infiltration is expected to have a removal date: not when it is direct, nor when this
-     * center chose not to schedule the removal it does.
-     */
-    protected function expectsRemovalDate(): bool
-    {
-        $place = $this->form->removalPlace();
-
-        return match (true) {
-            $place === null => true,
-            $place->schedulesRemoval() => $this->form->scheduleRemoval,
-            default => $place->hasRemoval(),
-        };
     }
 
     /**
@@ -301,7 +276,7 @@ trait InteractsWithAppointmentRecordForm
         $this->form->infiltrationRemoveAt = $this->withFollowUpTime(
             value: $this->form->infiltrationRemoveAt,
             appointmentTypeId: $this->form->removalAppointmentTypeId,
-            applies: $this->form->schedulesRemoval(),
+            applies: $this->form->scheduleRemoval,
         );
 
         $this->form->returnAt = $this->withFollowUpTime(

@@ -2,7 +2,6 @@
 
 use App\Enums\AppointmentMode;
 use App\Enums\AttendanceSheetSection;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Enums\TeamRole;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
@@ -116,21 +115,21 @@ test('the attendance sheet of a completed appointment is printed filled in with 
     });
 });
 
-test('the attendance sheet of a direct infiltration has no removal day to fill in', function () {
+test('the attendance sheet of an infiltration with nothing to schedule has no removal day to fill in', function () {
     [, $team] = actingAsTeamMember(TeamRole::Owner);
     $appointment = Appointment::factory()->for($team)->inPerson()->completed()->create([
         'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
     ]);
     AppointmentRecord::factory()->for($appointment)->create([
         'infiltration_site' => 'Braço direito',
-        'infiltration_removal_place' => InfiltrationRemovalPlace::Direct,
+        'schedule_infiltration_removal' => false,
     ]);
 
     $this->get(route('appointments.attendance-sheet', ['current_team' => $team, 'appointment' => $appointment]));
 
     Pdf::assertRespondedWithPdf(function (PdfBuilder $pdf) {
         expect($pdf->getHtml())
-            ->toContain('Braço direito', 'Infiltração direta')
+            ->toContain('Braço direito')
             ->not->toContain(__('Remove on day'));
 
         return true;

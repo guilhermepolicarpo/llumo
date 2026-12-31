@@ -3,6 +3,7 @@
 namespace App\Actions\Appointments;
 
 use App\Concerns\NormalizesBlankStrings;
+use App\Enums\InfiltrationRemovalPlace;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
 use App\Models\User;
@@ -32,7 +33,6 @@ class SaveAppointmentRecord
      *     pass_prescriptions: array<int, array{pass_type_id: int, quantity: int, mode: string, dates?: list<string>}>,
      *     infiltration_site: ?string,
      *     infiltration_remove_at: ?string,
-     *     infiltration_removal_place: ?string,
      *     schedule_infiltration_removal: bool,
      *     removal_appointment_type_id: ?int,
      *     return_at: ?string,
@@ -50,11 +50,17 @@ class SaveAppointmentRecord
                 'fluid_instructions' => $this->blankToNull($attributes['fluid_instructions']),
                 'infiltration_site' => $this->blankToNull($attributes['infiltration_site']),
                 'infiltration_remove_at' => $this->blankToNull($attributes['infiltration_remove_at']),
-                'infiltration_removal_place' => $this->blankToNull($attributes['infiltration_removal_place']),
                 'schedule_infiltration_removal' => $attributes['schedule_infiltration_removal'],
                 'return_at' => $this->blankToNull($attributes['return_at']),
                 'observations' => $this->blankToNull($attributes['observations']),
             ]);
+
+            // Only older records tell where the infiltration is removed: another place no longer holds once it is scheduled here.
+            $removedElsewhere = $record->infiltration_removal_place !== InfiltrationRemovalPlace::AtTheCenter;
+
+            if ($record->infiltration_site === null || ($record->schedule_infiltration_removal && $removedElsewhere)) {
+                $record->infiltration_removal_place = null;
+            }
 
             $this->syncAppointmentRecordFollowUps->handle($appointment, $record, $user, $attributes);
 

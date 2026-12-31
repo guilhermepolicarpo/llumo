@@ -2,7 +2,6 @@
 
 use App\Enums\AppointmentMode;
 use App\Enums\AppointmentStatus;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Enums\TeamRole;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
@@ -63,7 +62,7 @@ test('members fill in the record of the appointment they attend', function () {
         ->set('form.passPrescriptions.0.mode', AppointmentMode::Remote->value)
         ->set('form.infiltrationSite', 'Braço direito')
         ->assertSet('form.infiltrationRemoveAt', $appointment->scheduled_on->addDays(3)->toDateString())
-        ->set('form.infiltrationRemovalPlace', InfiltrationRemovalPlace::AtHome->value)
+        ->set('form.removalAppointmentTypeId', (string) AppointmentType::factory()->for($team)->create()->id)
         ->set('form.observations', 'Observação')
         ->call('save')
         ->assertHasNoErrors();
@@ -77,7 +76,7 @@ test('members fill in the record of the appointment they attend', function () {
         ->and($record->passPrescriptions->sole()->only(['pass_type_id', 'quantity', 'mode']))->toBe(['pass_type_id' => $passType->id, 'quantity' => 5, 'mode' => AppointmentMode::Remote])
         ->and($record->infiltration_site)->toBe('Braço direito')
         ->and($record->infiltration_remove_at->toDateString())->toBe($appointment->scheduled_on->addDays(3)->toDateString())
-        ->and($record->infiltration_removal_place)->toBe(InfiltrationRemovalPlace::AtHome)
+        ->and($record->schedule_infiltration_removal)->toBeTrue()
         ->and($record->observations)->toBe('Observação')
         ->and($appointment->fresh())
         ->status->toBe(AppointmentStatus::InProgress)
@@ -201,7 +200,7 @@ test('the record fields are validated', function () {
             'form.fluidicRemedyIds.0' => 'exists',
             'form.passPrescriptions.0.quantity' => 'between',
             'form.infiltrationRemoveAt' => 'after_or_equal',
-            'form.infiltrationRemovalPlace' => 'required_with',
+            'form.removalAppointmentTypeId' => 'required',
         ]);
 
     expect($appointment->record()->exists())->toBeFalse();
@@ -250,8 +249,7 @@ test('a record field filled without the field it depends on is rejected', functi
     expect($appointment->record()->exists())->toBeFalse();
 })->with([
     'fluid instructions without a remedy' => [['fluidInstructions' => '3x ao dia'], 'fluidicRemedyIds'],
-    'a removal date without the infiltration site' => [['infiltrationRemoveAt' => '2026-09-23', 'infiltrationRemovalPlace' => InfiltrationRemovalPlace::AtHome->value], 'infiltrationSite'],
-    'a removal place without the infiltration site' => [['infiltrationRemovalPlace' => InfiltrationRemovalPlace::AtHome->value], 'infiltrationSite'],
+    'a removal date without the infiltration site' => [['infiltrationRemoveAt' => '2026-09-23'], 'infiltrationSite'],
 ]);
 
 test('members cannot open the record of another team appointment', function () {
@@ -430,7 +428,7 @@ test('follow-up dates must come after the appointment day', function (string $fi
     Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
         ->set('form.mentorId', (string) Mentor::factory()->for($team)->create()->id)
         ->set('form.infiltrationSite', 'Braço')
-        ->set('form.infiltrationRemovalPlace', InfiltrationRemovalPlace::AtHome->value)
+        ->set('form.scheduleRemoval', false)
         ->set('form.'.$field, $appointment->scheduled_on->toDateString())
         ->call('save')
         ->assertHasErrors(['form.'.$field => 'after_or_equal'])

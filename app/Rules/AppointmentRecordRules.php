@@ -4,7 +4,6 @@ namespace App\Rules;
 
 use App\Enums\AppointmentMode;
 use App\Enums\Catalog;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Models\Appointment;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -22,7 +21,6 @@ class AppointmentRecordRules
         $team = $appointment->team;
         $followUpDate = 'date_format:Y-m-d,Y-m-d H:i';
         $afterAppointment = 'after_or_equal:'.$appointment->scheduled_on->addDay()->toDateString();
-        $nothingToRemove = 'exclude_if:infiltrationRemovalPlace,'.InfiltrationRemovalPlace::Direct->value;
 
         return [
             'mentorId' => ['required', ...CatalogRules::entryId($team, Catalog::Mentor)],
@@ -34,9 +32,8 @@ class AppointmentRecordRules
             'guidanceDetails' => ['array'],
             'guidanceDetails.*' => ['nullable', 'string', 'max:100'],
             ...static::passPrescriptions($appointment),
-            'infiltrationSite' => ['nullable', 'required_with:infiltrationRemoveAt,infiltrationRemovalPlace', 'string', 'max:150'],
-            'infiltrationRemoveAt' => [$nothingToRemove, 'nullable', Rule::requiredIf($schedulesRemoval), $followUpDate, $afterAppointment],
-            'infiltrationRemovalPlace' => ['nullable', 'required_with:infiltrationSite', 'string', Rule::enum(InfiltrationRemovalPlace::class)],
+            'infiltrationSite' => ['nullable', 'required_with:infiltrationRemoveAt', 'string', 'max:150'],
+            'infiltrationRemoveAt' => ['nullable', Rule::requiredIf($schedulesRemoval), $followUpDate, $afterAppointment],
             'scheduleRemoval' => ['boolean'],
             'removalAppointmentTypeId' => [Rule::excludeIf(! $schedulesRemoval), 'required', ...static::appointmentTypeId($appointment)],
             'returnAt' => ['nullable', $followUpDate, $afterAppointment],

@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Actions\Appointments\SaveAppointmentRecord;
 use App\Enums\AppointmentMode;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Enums\TeamRole;
 use App\Enums\Weekday;
 use App\Livewire\Forms\AppointmentRecordForm;
@@ -314,7 +313,6 @@ class DatabaseSeeder extends Seeder
      *     pass_prescriptions: array<int, array{pass_type_id: int, quantity: int, mode: string}>,
      *     infiltration_site: ?string,
      *     infiltration_remove_at: ?string,
-     *     infiltration_removal_place: ?string,
      *     schedule_infiltration_removal: bool,
      *     removal_appointment_type_id: ?int,
      *     return_at: ?string,
@@ -329,9 +327,9 @@ class DatabaseSeeder extends Seeder
         $passTypes = $team->passTypes()->get()->random(fake()->numberBetween(1, 2));
 
         $hasInfiltration = fake()->boolean(30);
-        $removalPlace = $hasInfiltration ? fake()->randomElement(InfiltrationRemovalPlace::cases()) : null;
+        $schedulesRemoval = fake()->boolean(70);
         $returnOn = fake()->boolean(60) ? $appointment->scheduled_on->addWeeks(fake()->randomElement([2, 3, 4]))->max(today()->addDay()) : null;
-        $removeOn = $removalPlace?->hasRemoval() ? $appointment->scheduled_on->addDays(fake()->numberBetween(7, 15))->max(today()->addDay()) : null;
+        $removeOn = $hasInfiltration && $schedulesRemoval ? $appointment->scheduled_on->addDays(fake()->numberBetween(7, 15))->max(today()->addDay()) : null;
 
         return [
             'mentor_id' => $team->mentors()->inRandomOrder()->value('id'),
@@ -347,10 +345,9 @@ class DatabaseSeeder extends Seeder
                 'mode' => ($passType->name === 'Hidroterapia' ? AppointmentMode::InPerson : fake()->randomElement(AppointmentMode::cases()))->value,
             ])->values()->all(),
             'infiltration_site' => $hasInfiltration ? fake()->randomElement(self::INFILTRATION_SITES) : null,
-            'infiltration_remove_at' => $removeOn ? AppointmentRecordForm::joinFollowUp($removeOn->toDateString(), $removalPlace->schedulesRemoval() ? $infiltrationRemoval->startTimeOn($removeOn) : null) : null,
-            'infiltration_removal_place' => $removalPlace?->value,
-            'schedule_infiltration_removal' => true,
-            'removal_appointment_type_id' => $removalPlace?->schedulesRemoval() ? $infiltrationRemoval->id : null,
+            'infiltration_remove_at' => $removeOn ? AppointmentRecordForm::joinFollowUp($removeOn->toDateString(), $infiltrationRemoval->startTimeOn($removeOn)) : null,
+            'schedule_infiltration_removal' => $schedulesRemoval,
+            'removal_appointment_type_id' => $removeOn ? $infiltrationRemoval->id : null,
             'return_at' => $returnOn ? AppointmentRecordForm::joinFollowUp($returnOn->toDateString(), $appointment->appointmentType->startTimeOn($returnOn)) : null,
             'return_appointment_type_id' => $appointment->appointment_type_id,
             'observations' => fake()->optional(0.4)->randomElement([

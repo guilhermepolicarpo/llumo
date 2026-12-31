@@ -222,13 +222,8 @@
                             </tr>
                         </table>
                     @endif
-                    @if ($record?->infiltration_removal_place?->hasRemoval() === false)
-                        <table>
-                            <tr>
-                                <td><span class="filled">{{ $record->infiltration_removal_place->label() }}</span></td>
-                            </tr>
-                        </table>
-                    @else
+                    {{-- An infiltration recorded with nothing to schedule and no date has no removal day to fill in. --}}
+                    @unless ($record?->infiltration_site && ! $record->schedule_infiltration_removal && ! $record->infiltration_remove_at)
                         <table>
                             <tr>
                                 <td>
@@ -242,7 +237,7 @@
                                 </td>
                             </tr>
                         </table>
-                    @endif
+                    @endunless
                 </div>
             @endunless
 
