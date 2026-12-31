@@ -270,7 +270,6 @@ return [
         'remoteEndsAt' => 'fim do repouso',
         'infiltrationSite' => 'local/motivo',
         'infiltrationRemoveAt' => 'data de retirada',
-        'scheduleRemoval' => 'agendar a retirada',
         'removalAppointmentTypeId' => 'tipo de atendimento da retirada',
         'returnAt' => 'data de retorno',
         'weekdayTimes.*' => 'horário',

@@ -442,9 +442,11 @@ test('a saved record keeps its removal turned on in a center that usually turns 
     [, $appointment, $team] = attendRecordAppointment();
     AppointmentRecord::factory()->for($appointment)->create(['infiltration_site' => 'Braço', 'infiltration_remove_at' => '2026-09-23']);
 
-    foreach (range(1, 5) as $ignored) {
-        AppointmentRecord::factory()->for(Appointment::factory()->for($team))->create(['infiltration_site' => 'Braço', 'schedule_infiltration_removal' => false]);
-    }
+    AppointmentRecord::factory()->count(AppointmentRecord::UNSCHEDULED_REMOVALS_TO_TURN_OFF)->create([
+        'appointment_id' => Appointment::factory()->for($team),
+        'infiltration_site' => 'Braço',
+        'schedule_infiltration_removal' => false,
+    ]);
 
     Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
         ->assertSet('form.scheduleRemoval', true);

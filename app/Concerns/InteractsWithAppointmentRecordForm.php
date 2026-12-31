@@ -192,6 +192,22 @@ trait InteractsWithAppointmentRecordForm
     }
 
     /**
+     * Bring the removal date in line with whether the removal is scheduled: the date is cleared when it is not, so a
+     * mere suggestion is not recorded, and suggested again when it is.
+     */
+    public function updatedFormScheduleRemoval(): void
+    {
+        if ($this->form->scheduleRemoval) {
+            $this->suggestRemovalDate();
+
+            return;
+        }
+
+        $this->form->infiltrationRemoveAt = '';
+        $this->resetValidation('form.infiltrationRemoveAt');
+    }
+
+    /**
      * Note whether a follow-up is only getting another time on the same day, which must be kept as it was chosen.
      */
     public function updatingForm(mixed $value, string $property): void
@@ -212,29 +228,9 @@ trait InteractsWithAppointmentRecordForm
             return;
         }
 
-        if ($property === 'scheduleRemoval') {
-            $this->followRemovalChoice();
-        }
-
         if (in_array($property, ['infiltrationRemoveAt', 'scheduleRemoval', 'removalAppointmentTypeId', 'returnAt', 'returnAppointmentTypeId'], true)) {
             $this->fillFollowUpTimes();
         }
-    }
-
-    /**
-     * Bring the removal date in line with whether the removal is scheduled: the date is cleared when it is not, so a
-     * mere suggestion is not recorded, and suggested again when it is.
-     */
-    protected function followRemovalChoice(): void
-    {
-        if ($this->form->scheduleRemoval) {
-            $this->suggestRemovalDate();
-
-            return;
-        }
-
-        $this->form->infiltrationRemoveAt = '';
-        $this->resetValidation('form.infiltrationRemoveAt');
     }
 
     /**
@@ -479,10 +475,11 @@ trait InteractsWithAppointmentRecordForm
         $this->form->reset();
         $this->form->returnAppointmentTypeId = $this->appointment->appointmentType->trashed() ? '' : (string) $this->appointment->appointment_type_id;
         $this->form->removalAppointmentTypeId = (string) ($this->lastRemovalAppointmentTypeId() ?? '');
-        $this->form->scheduleRemoval = $this->keepsTrackOfRemovals();
 
         if ($record !== null) {
             $this->form->fillFromRecord($record);
+        } else {
+            $this->form->scheduleRemoval = $this->keepsTrackOfRemovals();
         }
 
         $this->addBlankPassPrescriptionWhenEmpty();
@@ -523,7 +520,7 @@ trait InteractsWithAppointmentRecordForm
      * Give a follow-up held by the form the time its type has on its day, keeping the day as it is.
      *
      * A time typed by hand, one that none of the team's types has, is kept. A time that came from a type is replaced,
-     * and cleared when the follow-up does not take place at this center or its type has no time for that day.
+     * and cleared when the follow-up does not get scheduled at this center or its type has no time for that day.
      */
     private function withFollowUpTime(string $value, string $appointmentTypeId, bool $applies): string
     {
