@@ -32,7 +32,7 @@ class SaveAppointmentRecord
      *     pass_prescriptions: array<int, array{pass_type_id: int, quantity: int, mode: string, dates?: list<string>}>,
      *     infiltration_site: ?string,
      *     infiltration_remove_at: ?string,
-     *     infiltration_removal_place: ?string,
+     *     schedule_infiltration_removal: bool,
      *     removal_appointment_type_id: ?int,
      *     return_at: ?string,
      *     return_appointment_type_id: ?int,
@@ -49,7 +49,7 @@ class SaveAppointmentRecord
                 'fluid_instructions' => $this->blankToNull($attributes['fluid_instructions']),
                 'infiltration_site' => $this->blankToNull($attributes['infiltration_site']),
                 'infiltration_remove_at' => $this->blankToNull($attributes['infiltration_remove_at']),
-                'infiltration_removal_place' => $this->blankToNull($attributes['infiltration_removal_place']),
+                'schedule_infiltration_removal' => $attributes['schedule_infiltration_removal'],
                 'return_at' => $this->blankToNull($attributes['return_at']),
                 'observations' => $this->blankToNull($attributes['observations']),
             ]);

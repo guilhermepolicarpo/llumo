@@ -222,19 +222,22 @@
                             </tr>
                         </table>
                     @endif
-                    <table>
-                        <tr>
-                            <td>
-                                {{ __('Remove on day') }}:
-                                @if ($record?->infiltration_remove_at)
-                                    <span class="filled">{{ $record->infiltration_remove_at->translatedFormat('d/m/Y (l)') }}</span>
-                                @else
-                                    <span class="blank digits"></span>/<span class="blank digits"></span>/<span class="blank year"></span>
-                                @endif
-                                @include('pdf.partials.time', ['time' => AppointmentRecord::timeOf($record?->infiltration_remove_at)])
-                            </td>
-                        </tr>
-                    </table>
+                    {{-- An infiltration recorded with nothing to schedule and no date has no removal day to fill in. --}}
+                    @unless ($record?->infiltration_site && ! $record->schedule_infiltration_removal && ! $record->infiltration_remove_at)
+                        <table>
+                            <tr>
+                                <td>
+                                    {{ __('Remove on day') }}:
+                                    @if ($record?->infiltration_remove_at)
+                                        <span class="filled">{{ $record->infiltration_remove_at->translatedFormat('d/m/Y (l)') }}</span>
+                                    @else
+                                        <span class="blank digits"></span>/<span class="blank digits"></span>/<span class="blank year"></span>
+                                    @endif
+                                    @include('pdf.partials.time', ['time' => AppointmentRecord::timeOf($record?->infiltration_remove_at)])
+                                </td>
+                            </tr>
+                        </table>
+                    @endunless
                 </div>
             @endunless
 

@@ -51,7 +51,15 @@ class AppointmentRecordForm extends Form
      */
     public string $infiltrationRemoveAt = '';
 
-    public string $infiltrationRemovalPlace = '';
+    /**
+     * Whether the infiltration gets its removal scheduled at this center.
+     */
+    public bool $scheduleRemoval = true;
+
+    /**
+     * The removal date cleared when its scheduling was turned off, given back when it is turned on again.
+     */
+    public string $clearedRemoveAt = '';
 
     public string $removalAppointmentTypeId = '';
 
@@ -63,6 +71,14 @@ class AppointmentRecordForm extends Form
     public string $returnAppointmentTypeId = '';
 
     public string $observations = '';
+
+    /**
+     * Determine whether saving the record schedules the infiltration removal at this center.
+     */
+    public function schedulesRemoval(): bool
+    {
+        return $this->scheduleRemoval && trim($this->infiltrationSite) !== '';
+    }
 
     /**
      * Fill the form with what the given record holds, including the types of the follow-ups it scheduled.
@@ -84,7 +100,7 @@ class AppointmentRecordForm extends Form
         ])->all());
         $this->infiltrationSite = $record->infiltration_site ?? '';
         $this->infiltrationRemoveAt = $this->followUpValue($record->infiltration_remove_at);
-        $this->infiltrationRemovalPlace = $record->infiltration_removal_place->value ?? '';
+        $this->scheduleRemoval = $record->schedule_infiltration_removal;
         $this->returnAt = $this->followUpValue($record->return_at);
         $this->observations = $record->observations ?? '';
 
@@ -100,12 +116,18 @@ class AppointmentRecordForm extends Form
     /**
      * Apply a draft's values to the form, skipping unknown keys and values whose type no longer fits.
      *
+     * Drafts kept when the form asked where the infiltration is removed only schedule a removal at this center.
+     *
      * @param  array<string, mixed>  $data
      */
     public function fillFromDraft(array $data): void
     {
         $data['infiltrationRemoveAt'] ??= $data['infiltrationRemoveOn'] ?? null;
         $data['returnAt'] ??= $data['returnOn'] ?? null;
+
+        if (filled($data['infiltrationRemovalPlace'] ?? null)) {
+            $data['scheduleRemoval'] ??= $data['infiltrationRemovalPlace'] === 'at_the_center';
+        }
 
         foreach ($this->all() as $property => $current) {
             if (! array_key_exists($property, $data)) {
@@ -118,6 +140,7 @@ class AppointmentRecordForm extends Form
                 $property === 'passPrescriptions' && is_array($value) => $this->draftPassPrescriptions($value),
                 is_array($current) && is_array($value) => array_map(fn ($item) => is_scalar($item) ? (string) $item : '', $value),
                 is_string($current) && is_scalar($value) => (string) $value,
+                is_bool($current) && is_bool($value) => $value,
                 default => $current,
             };
         }
@@ -129,11 +152,11 @@ class AppointmentRecordForm extends Form
     /**
      * Validate the form for the given appointment and map it to the attribute shape expected by the save action.
      *
-     * @return array{mentor_id: ?int, fluidic_remedy_ids: array<int, int>, fluid_instructions: ?string, guidances: array<int, array{guidance_id: int, detail: ?string}>, pass_prescriptions: array<int, array{pass_type_id: int, quantity: int, mode: string, dates: list<string>}>, infiltration_site: ?string, infiltration_remove_at: ?string, infiltration_removal_place: ?string, removal_appointment_type_id: ?int, return_at: ?string, return_appointment_type_id: ?int, observations: ?string}
+     * @return array{mentor_id: ?int, fluidic_remedy_ids: array<int, int>, fluid_instructions: ?string, guidances: array<int, array{guidance_id: int, detail: ?string}>, pass_prescriptions: array<int, array{pass_type_id: int, quantity: int, mode: string, dates: list<string>}>, infiltration_site: ?string, infiltration_remove_at: ?string, schedule_infiltration_removal: bool, removal_appointment_type_id: ?int, return_at: ?string, return_appointment_type_id: ?int, observations: ?string}
      */
     public function validatedAttributes(Appointment $appointment): array
     {
-        $validated = $this->validate(AppointmentRecordRules::all($appointment));
+        $validated = $this->validate(AppointmentRecordRules::all($appointment, $this->schedulesRemoval()));
 
         $guidanceIds = array_values(array_unique($validated['guidanceIds']));
 
@@ -153,7 +176,7 @@ class AppointmentRecordForm extends Form
             ], $validated['passPrescriptions'])),
             'infiltration_site' => $validated['infiltrationSite'],
             'infiltration_remove_at' => $validated['infiltrationRemoveAt'],
-            'infiltration_removal_place' => $validated['infiltrationRemovalPlace'],
+            'schedule_infiltration_removal' => $validated['scheduleRemoval'],
             'removal_appointment_type_id' => $this->blankToNullInteger($validated['removalAppointmentTypeId'] ?? null),
             'return_at' => $validated['returnAt'],
             'return_appointment_type_id' => $this->blankToNullInteger($validated['returnAppointmentTypeId'] ?? null),

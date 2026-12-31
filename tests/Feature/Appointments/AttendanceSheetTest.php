@@ -115,6 +115,27 @@ test('the attendance sheet of a completed appointment is printed filled in with 
     });
 });
 
+test('the attendance sheet of an infiltration with nothing to schedule has no removal day to fill in', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $appointment = Appointment::factory()->for($team)->inPerson()->completed()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+    ]);
+    AppointmentRecord::factory()->for($appointment)->create([
+        'infiltration_site' => 'Braço direito',
+        'schedule_infiltration_removal' => false,
+    ]);
+
+    $this->get(route('appointments.attendance-sheet', ['current_team' => $team, 'appointment' => $appointment]));
+
+    Pdf::assertRespondedWithPdf(function (PdfBuilder $pdf) {
+        expect($pdf->getHtml())
+            ->toContain('Braço direito')
+            ->not->toContain(__('Remove on day'));
+
+        return true;
+    });
+});
+
 test('the fluidic remedies of a filled sheet split into two columns when they would not fit one', function (int $remedyCount, bool $twoColumns) {
     [, $team] = actingAsTeamMember(TeamRole::Owner);
     $appointment = Appointment::factory()->for($team)->inPerson()->completed()->create([

@@ -7,7 +7,6 @@ use App\Actions\AppointmentTypes\CreateAppointmentType;
 use App\Actions\Catalogs\CreateCatalogEntry;
 use App\Enums\AppointmentMode;
 use App\Enums\Catalog;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Livewire\Forms\AppointmentRecordForm;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
@@ -161,7 +160,7 @@ trait InteractsWithAppointmentRecordForm
     #[Computed]
     public function removalDayWarning(): ?string
     {
-        if (! InfiltrationRemovalPlace::tryFrom($this->form->infiltrationRemovalPlace)?->schedulesRemoval()) {
+        if (! $this->form->schedulesRemoval()) {
             return null;
         }
 
@@ -185,30 +184,36 @@ trait InteractsWithAppointmentRecordForm
     }
 
     /**
-     * @return array<int, array{value: string, label: string}>
-     */
-    #[Computed]
-    public function removalPlaces(): array
-    {
-        return InfiltrationRemovalPlace::options();
-    }
-
-    /**
-     * Pre-fill the removal date once an infiltration site is given: the first day after the appointment on which the
-     * removal type takes place, or three days after the appointment when the type takes place on any day.
+     * Pre-fill the removal date once an infiltration site is given.
      */
     public function updatedFormInfiltrationSite(): void
     {
-        if (trim($this->form->infiltrationSite) !== '' && $this->form->infiltrationRemoveAt === '') {
-            $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
+        $this->suggestRemovalDate();
+    }
 
-            $removeOn = $removalType?->hasWeekdays()
-                ? $removalType->nextOfferedDayFrom($this->appointment->scheduled_on->addDay())
-                : $this->appointment->scheduled_on->addDays(3);
+    /**
+     * Bring the removal date in line with whether the removal is scheduled: the date is cleared when it is not, so a
+     * mere suggestion is not recorded, and given back when it is turned on again. A date chosen meanwhile is kept, with
+     * the time its type has on that day unless it already has one.
+     */
+    public function updatedFormScheduleRemoval(): void
+    {
+        if ($this->form->scheduleRemoval) {
+            if ($this->form->infiltrationRemoveAt === '') {
+                $this->form->infiltrationRemoveAt = $this->form->clearedRemoveAt;
+            } elseif (AppointmentRecordForm::splitFollowUp($this->form->infiltrationRemoveAt)[1] === '') {
+                $this->fillRemovalTime();
+            }
 
-            $this->form->infiltrationRemoveAt = $removeOn->toDateString();
-            $this->fillFollowUpTimes();
+            $this->form->clearedRemoveAt = '';
+            $this->suggestRemovalDate();
+
+            return;
         }
+
+        $this->form->clearedRemoveAt = $this->form->infiltrationRemoveAt;
+        $this->form->infiltrationRemoveAt = '';
+        $this->resetValidation('form.infiltrationRemoveAt');
     }
 
     /**
@@ -232,9 +237,28 @@ trait InteractsWithAppointmentRecordForm
             return;
         }
 
-        if (in_array($property, ['infiltrationRemoveAt', 'infiltrationRemovalPlace', 'removalAppointmentTypeId', 'returnAt', 'returnAppointmentTypeId'], true)) {
+        if (in_array($property, ['infiltrationRemoveAt', 'removalAppointmentTypeId', 'returnAt', 'returnAppointmentTypeId'], true)) {
             $this->fillFollowUpTimes();
         }
+    }
+
+    /**
+     * Suggest a date for a removal to be scheduled without one: the first day after the appointment on which the removal
+     * type takes place, or three days after the appointment when the type takes place on any day.
+     */
+    protected function suggestRemovalDate(): void
+    {
+        if (! $this->form->schedulesRemoval() || $this->form->infiltrationRemoveAt !== '') {
+            return;
+        }
+
+        $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
+
+        $removeOn = $removalType?->hasWeekdays()
+            ? $removalType->nextOfferedDayFrom($this->appointment->scheduled_on->addDay())
+            : $this->appointment->scheduled_on->addDays(3);
+
+        $this->form->infiltrationRemoveAt = AppointmentRecordForm::joinFollowUp($removeOn->toDateString(), $removalType?->startTimeOn($removeOn));
     }
 
     /**
@@ -248,21 +272,28 @@ trait InteractsWithAppointmentRecordForm
     }
 
     /**
-     * Set the removal and return times to the ones their types take place at on the chosen days. The removal only
-     * takes a time from its type when it is removed at this center.
+     * Set the removal and return times to the ones their types take place at on the chosen days.
      */
     protected function fillFollowUpTimes(): void
     {
-        $this->form->infiltrationRemoveAt = $this->withFollowUpTime(
-            value: $this->form->infiltrationRemoveAt,
-            appointmentTypeId: $this->form->removalAppointmentTypeId,
-            applies: (bool) InfiltrationRemovalPlace::tryFrom($this->form->infiltrationRemovalPlace)?->schedulesRemoval(),
-        );
+        $this->fillRemovalTime();
 
         $this->form->returnAt = $this->withFollowUpTime(
             value: $this->form->returnAt,
             appointmentTypeId: $this->form->returnAppointmentTypeId,
             applies: true,
+        );
+    }
+
+    /**
+     * Set the removal time to the one its type takes place at on the chosen day, only when it is scheduled at this center.
+     */
+    protected function fillRemovalTime(): void
+    {
+        $this->form->infiltrationRemoveAt = $this->withFollowUpTime(
+            value: $this->form->infiltrationRemoveAt,
+            appointmentTypeId: $this->form->removalAppointmentTypeId,
+            applies: $this->form->scheduleRemoval,
         );
     }
 
@@ -465,7 +496,28 @@ trait InteractsWithAppointmentRecordForm
             $this->form->fillFromRecord($record);
         }
 
+        // A record without an infiltration never had this choice made, so it starts as a new one does.
+        if ($record?->infiltration_site === null && $record?->infiltration_remove_at === null) {
+            $this->form->scheduleRemoval = $this->keepsTrackOfRemovals();
+        }
+
         $this->addBlankPassPrescriptionWhenEmpty();
+    }
+
+    /**
+     * Determine whether this team keeps track of the infiltration removals, so the form starts with the choice the
+     * center usually makes: it does unless none of its latest infiltrations had the removal scheduled.
+     */
+    protected function keepsTrackOfRemovals(): bool
+    {
+        $latestChoices = AppointmentRecord::query()
+            ->whereRelation('appointment', 'team_id', $this->appointment->team_id)
+            ->whereNotNull('infiltration_site')
+            ->latest('id')
+            ->limit(AppointmentRecord::UNSCHEDULED_REMOVALS_TO_TURN_OFF)
+            ->pluck('schedule_infiltration_removal');
+
+        return $latestChoices->count() < AppointmentRecord::UNSCHEDULED_REMOVALS_TO_TURN_OFF || $latestChoices->contains(true);
     }
 
     /**
@@ -487,7 +539,7 @@ trait InteractsWithAppointmentRecordForm
      * Give a follow-up held by the form the time its type has on its day, keeping the day as it is.
      *
      * A time typed by hand, one that none of the team's types has, is kept. A time that came from a type is replaced,
-     * and cleared when the follow-up does not take place at this center or its type has no time for that day.
+     * and cleared when the follow-up does not get scheduled at this center or its type has no time for that day.
      */
     private function withFollowUpTime(string $value, string $appointmentTypeId, bool $applies): string
     {

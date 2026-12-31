@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\AppointmentStatus;
-use App\Enums\InfiltrationRemovalPlace;
 use App\Enums\TeamRole;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
@@ -173,7 +172,6 @@ test('the follow-ups of the latest record that are still unscheduled are flagged
         'mentor_id' => Mentor::factory()->for($team)->create(['name' => 'Irmã Clara']),
         'infiltration_site' => 'Coluna',
         'infiltration_remove_at' => '2026-09-30',
-        'infiltration_removal_place' => InfiltrationRemovalPlace::AtTheCenter,
         'return_at' => '2026-10-04',
     ]);
 
@@ -202,7 +200,6 @@ test('follow-ups already on the schedule are not flagged', function () {
 
     completedRecordFor($person, '2026-09-20', [
         'infiltration_remove_at' => '2026-09-30',
-        'infiltration_removal_place' => InfiltrationRemovalPlace::AtTheCenter,
         'infiltration_removal_appointment_id' => $removal,
         'return_at' => '2026-10-04',
     ]);
@@ -210,6 +207,19 @@ test('follow-ups already on the schedule are not flagged', function () {
 
     $this->actingAs($user);
     $user->switchTeam($team);
+
+    expect(Livewire::test('pages::assisted-people.show', ['assistedPerson' => $person])->get('pendingFollowUps'))->toBe([]);
+});
+
+test('an infiltration removal the center does not keep track of is not flagged', function () {
+    $this->travelTo('2026-09-27 10:00:00');
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $person = AssistedPerson::factory()->for($team)->create();
+
+    completedRecordFor($person, '2026-09-20', [
+        'infiltration_remove_at' => '2026-09-30',
+        'schedule_infiltration_removal' => false,
+    ]);
 
     expect(Livewire::test('pages::assisted-people.show', ['assistedPerson' => $person])->get('pendingFollowUps'))->toBe([]);
 });
@@ -222,7 +232,6 @@ test('an infiltration removal already attended on its day is not flagged, but a 
 
     completedRecordFor($person, '2026-11-04', [
         'infiltration_remove_at' => '2026-11-06',
-        'infiltration_removal_place' => InfiltrationRemovalPlace::AtTheCenter,
         'infiltration_removal_appointment_id' => $removal,
     ]);
 

@@ -183,7 +183,7 @@ return [
 
     'custom' => [
         'infiltrationSite' => [
-            'required_with' => 'O campo :attribute é obrigatório quando a data ou o local de retirada é informado.',
+            'required_with' => 'O campo :attribute é obrigatório quando a data de retirada é informada.',
         ],
     ],
 
@@ -270,7 +270,6 @@ return [
         'remoteEndsAt' => 'fim do repouso',
         'infiltrationSite' => 'local/motivo',
         'infiltrationRemoveAt' => 'data de retirada',
-        'infiltrationRemovalPlace' => 'local de retirada',
         'removalAppointmentTypeId' => 'tipo de atendimento da retirada',
         'returnAt' => 'data de retorno',
         'weekdayTimes.*' => 'horário',
@@ -281,9 +280,6 @@ return [
     'values' => [
         'scheduledOn' => [
             'today' => 'hoje',
-        ],
-        'infiltrationRemovalPlace' => [
-            'at_the_center' => 'na casa',
         ],
     ],
 

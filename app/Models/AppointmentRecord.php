@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\InfiltrationRemovalPlace;
 use Carbon\CarbonInterface;
 use Database\Factories\AppointmentRecordFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -23,7 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $fluid_instructions
  * @property string|null $infiltration_site
  * @property Carbon|null $infiltration_remove_at
- * @property InfiltrationRemovalPlace|null $infiltration_removal_place
+ * @property bool $schedule_infiltration_removal
  * @property int|null $infiltration_removal_appointment_id
  * @property Carbon|null $return_at
  * @property int|null $return_appointment_id
@@ -49,7 +48,7 @@ use Illuminate\Support\Carbon;
     'fluid_instructions',
     'infiltration_site',
     'infiltration_remove_at',
-    'infiltration_removal_place',
+    'schedule_infiltration_removal',
     'infiltration_removal_appointment_id',
     'return_at',
     'return_appointment_id',
@@ -67,6 +66,21 @@ class AppointmentRecord extends Model
      * @var list<int>
      */
     public const array RETURN_INTERVALS_DAYS = [15, 20, 30, 60];
+
+    /**
+     * How many infiltrations in a row a center records without scheduling their removal before new records start with
+     * it turned off. A few of them may just be direct infiltrations, so one alone does not tell.
+     */
+    public const int UNSCHEDULED_REMOVALS_TO_TURN_OFF = 5;
+
+    /**
+     * The model's default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'schedule_infiltration_removal' => true,
+    ];
 
     /**
      * Get the appointment this record was filled for.
@@ -161,7 +175,7 @@ class AppointmentRecord extends Model
     }
 
     /**
-     * Get the infiltration as a display string: its site, when it is removed and where.
+     * Get the infiltration as a display string: its site and when it is removed.
      *
      * @return Attribute<string, never>
      */
@@ -170,7 +184,6 @@ class AppointmentRecord extends Model
         return Attribute::make(get: fn (): string => collect([
             $this->infiltration_site,
             $this->infiltration_remove_at ? __('remove on :date', ['date' => self::dateWithTime($this->infiltration_remove_at)]) : null,
-            $this->infiltration_removal_place?->label(),
         ])->filter()->implode(' · '));
     }
 
@@ -216,7 +229,7 @@ class AppointmentRecord extends Model
     {
         return [
             'infiltration_remove_at' => 'datetime',
-            'infiltration_removal_place' => InfiltrationRemovalPlace::class,
+            'schedule_infiltration_removal' => 'boolean',
             'return_at' => 'datetime',
         ];
     }

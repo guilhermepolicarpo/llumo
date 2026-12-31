@@ -30,7 +30,6 @@ test('saving a draft keeps the form state without validating or scheduling anyth
     Livewire::test('pages::appointments.attend', ['appointment' => $this->appointment])
         ->set('form.observations', 'Em andamento')
         ->set('form.infiltrationSite', 'Braço')
-        ->set('form.infiltrationRemovalPlace', '')
         ->set('form.returnAt', '2026-10-11')
         ->call('saveDraft')
         ->assertHasNoErrors()
@@ -61,6 +60,15 @@ test('reopening the record restores the draft', function () {
         ->assertSet('form.fluidicRemedyIds', [(string) $remedy->id])
         ->assertSeeHtml('data-test="appointment-record-restored-draft"')
         ->assertSee('Ana Atendente');
+});
+
+test('reopening the record restores the choice of not scheduling the infiltration removal', function () {
+    Livewire::test('pages::appointments.attend', ['appointment' => $this->appointment])
+        ->set('form.scheduleRemoval', false)
+        ->call('saveDraft');
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $this->appointment])
+        ->assertSet('form.scheduleRemoval', false);
 });
 
 test('a draft older than the saved record is discarded', function () {
@@ -151,6 +159,20 @@ test('a draft saved before the follow-ups had a time restores their dates', func
         ->assertSet('form.infiltrationRemoveAt', '2026-09-25')
         ->assertSet('form.returnAt', '2026-10-11');
 });
+
+test('a draft that told where the infiltration is removed only schedules a removal at the center', function (string $place, bool $schedulesRemoval) {
+    AppointmentRecordDraft::factory()->for($this->appointment)->create(['data' => [
+        'infiltrationSite' => 'Braço',
+        'infiltrationRemovalPlace' => $place,
+    ]]);
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $this->appointment])
+        ->assertSet('form.scheduleRemoval', $schedulesRemoval);
+})->with([
+    'at the center' => ['at_the_center', true],
+    'at another center' => ['another_center', false],
+    'at home' => ['at_home', false],
+]);
 
 test('members cannot save a draft of another team appointment', function () {
     $otherTeam = teamOwnedBy(User::factory()->create());
