@@ -7,6 +7,7 @@ enum InfiltrationRemovalPlace: string
     case AtTheCenter = 'at_the_center';
     case AnotherCenter = 'another_center';
     case AtHome = 'at_home';
+    case Direct = 'direct';
 
     /**
      * Get the display label for the place.
@@ -17,11 +18,20 @@ enum InfiltrationRemovalPlace: string
             self::AtTheCenter => __('At this center'),
             self::AnotherCenter => __('At another center'),
             self::AtHome => __('At home'),
+            self::Direct => __('Direct infiltration'),
         };
     }
 
     /**
-     * Determine whether removing the infiltration here requires scheduling an appointment at this center.
+     * Determine whether there is anything to remove: a direct infiltration leaves no band on the assisted person's body.
+     */
+    public function hasRemoval(): bool
+    {
+        return $this !== self::Direct;
+    }
+
+    /**
+     * Determine whether the infiltration is removed at this center, the only place whose removal it can schedule.
      */
     public function schedulesRemoval(): bool
     {

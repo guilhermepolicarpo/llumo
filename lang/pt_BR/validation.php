@@ -271,6 +271,7 @@ return [
         'infiltrationSite' => 'local/motivo',
         'infiltrationRemoveAt' => 'data de retirada',
         'infiltrationRemovalPlace' => 'local de retirada',
+        'scheduleRemoval' => 'agendar a retirada',
         'removalAppointmentTypeId' => 'tipo de atendimento da retirada',
         'returnAt' => 'data de retorno',
         'weekdayTimes.*' => 'horário',
@@ -281,9 +282,6 @@ return [
     'values' => [
         'scheduledOn' => [
             'today' => 'hoje',
-        ],
-        'infiltrationRemovalPlace' => [
-            'at_the_center' => 'na casa',
         ],
     ],
 

@@ -222,19 +222,27 @@
                             </tr>
                         </table>
                     @endif
-                    <table>
-                        <tr>
-                            <td>
-                                {{ __('Remove on day') }}:
-                                @if ($record?->infiltration_remove_at)
-                                    <span class="filled">{{ $record->infiltration_remove_at->translatedFormat('d/m/Y (l)') }}</span>
-                                @else
-                                    <span class="blank digits"></span>/<span class="blank digits"></span>/<span class="blank year"></span>
-                                @endif
-                                @include('pdf.partials.time', ['time' => AppointmentRecord::timeOf($record?->infiltration_remove_at)])
-                            </td>
-                        </tr>
-                    </table>
+                    @if ($record?->infiltration_removal_place?->hasRemoval() === false)
+                        <table>
+                            <tr>
+                                <td><span class="filled">{{ $record->infiltration_removal_place->label() }}</span></td>
+                            </tr>
+                        </table>
+                    @else
+                        <table>
+                            <tr>
+                                <td>
+                                    {{ __('Remove on day') }}:
+                                    @if ($record?->infiltration_remove_at)
+                                        <span class="filled">{{ $record->infiltration_remove_at->translatedFormat('d/m/Y (l)') }}</span>
+                                    @else
+                                        <span class="blank digits"></span>/<span class="blank digits"></span>/<span class="blank year"></span>
+                                    @endif
+                                    @include('pdf.partials.time', ['time' => AppointmentRecord::timeOf($record?->infiltration_remove_at)])
+                                </td>
+                            </tr>
+                        </table>
+                    @endif
                 </div>
             @endunless
 

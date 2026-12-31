@@ -345,6 +345,114 @@ test('correcting the removal place to elsewhere removes the removal scheduled by
         ->infiltration_remove_at->toDateString()->toBe('2026-09-23');
 });
 
+test('an infiltration removed elsewhere is saved without a removal date', function (InfiltrationRemovalPlace $place) {
+    [$component, $appointment] = attendRecordAppointment();
+
+    $component
+        ->set('form.infiltrationSite', 'Perna esquerda')
+        ->set('form.infiltrationRemovalPlace', $place->value)
+        ->set('form.infiltrationRemoveAt', '')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($appointment->record->infiltration_remove_at)->toBeNull();
+})->with([
+    'at another center' => [InfiltrationRemovalPlace::AnotherCenter],
+    'at home' => [InfiltrationRemovalPlace::AtHome],
+]);
+
+test('a direct infiltration is saved with only its site and schedules nothing', function () {
+    [$component, $appointment] = attendRecordAppointment();
+
+    $component
+        ->set('form.infiltrationSite', 'Braço direito')
+        ->assertSet('form.infiltrationRemoveAt', '2026-09-23')
+        ->set('form.infiltrationRemovalPlace', InfiltrationRemovalPlace::Direct->value)
+        ->assertSet('form.infiltrationRemoveAt', '')
+        ->assertDontSeeHtml('data-test="appointment-record-infiltration-remove-at-input"')
+        ->assertDontSeeHtml('data-test="appointment-record-schedule-removal-switch"')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(followUpsOf($appointment)->exists())->toBeFalse()
+        ->and($appointment->record)
+        ->infiltration_remove_at->toBeNull()
+        ->infiltration_summary->toBe('Braço direito · Infiltração direta');
+});
+
+test('an infiltration site typed after choosing a direct infiltration suggests no removal date', function () {
+    [$component] = attendRecordAppointment();
+
+    $component
+        ->set('form.infiltrationRemovalPlace', InfiltrationRemovalPlace::Direct->value)
+        ->set('form.infiltrationSite', 'Braço direito')
+        ->assertSet('form.infiltrationRemoveAt', '')
+        ->set('form.infiltrationRemovalPlace', InfiltrationRemovalPlace::AtTheCenter->value)
+        ->assertSet('form.infiltrationRemoveAt', '2026-09-23');
+});
+
+test('a removal at the center the team does not keep track of is saved without a type and schedules nothing', function (string $removeAt) {
+    [$component, $appointment] = attendRecordAppointment();
+
+    $component
+        ->set('form.infiltrationSite', 'Braço direito')
+        ->set('form.infiltrationRemovalPlace', InfiltrationRemovalPlace::AtTheCenter->value)
+        ->set('form.scheduleRemoval', false)
+        ->assertSet('form.infiltrationRemoveAt', '')
+        ->set('form.infiltrationRemoveAt', $removeAt)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(followUpsOf($appointment)->exists())->toBeFalse()
+        ->and($appointment->record)
+        ->infiltration_removal_place->toBe(InfiltrationRemovalPlace::AtTheCenter)
+        ->infiltration_removal_appointment_id->toBeNull();
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
+        ->assertSet('form.scheduleRemoval', false)
+        ->assertSet('form.infiltrationRemoveAt', $removeAt);
+})->with([
+    'without a date' => [''],
+    'with a date kept only as an indication' => ['2026-09-25'],
+]);
+
+test('a removal scheduled at the center requires its date', function () {
+    [$component, $appointment, $team] = attendRecordAppointment();
+
+    $component
+        ->set('form.infiltrationSite', 'Braço direito')
+        ->set('form.infiltrationRemovalPlace', InfiltrationRemovalPlace::AtTheCenter->value)
+        ->set('form.removalAppointmentTypeId', (string) AppointmentType::factory()->for($team)->create()->id)
+        ->set('form.infiltrationRemoveAt', '')
+        ->call('save')
+        ->assertHasErrors(['form.infiltrationRemoveAt' => 'required']);
+
+    expect($appointment->record()->exists())->toBeFalse();
+});
+
+test('a record that no longer wants its removal scheduled takes it off the schedule', function (string $field, mixed $value) {
+    [$component, $appointment, $team] = attendRecordAppointment();
+
+    $component
+        ->set('form.infiltrationSite', 'Braço direito')
+        ->set('form.infiltrationRemovalPlace', InfiltrationRemovalPlace::AtTheCenter->value)
+        ->set('form.removalAppointmentTypeId', (string) AppointmentType::factory()->for($team)->create()->id)
+        ->call('save');
+
+    expect(followUpsOf($appointment)->count())->toBe(1);
+
+    $component
+        ->set($field, $value)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(followUpsOf($appointment)->exists())->toBeFalse()
+        ->and($appointment->record->fresh()->infiltration_removal_appointment_id)->toBeNull();
+})->with([
+    'the infiltration was direct' => ['form.infiltrationRemovalPlace', InfiltrationRemovalPlace::Direct->value],
+    'the center does not keep track of it' => ['form.scheduleRemoval', false],
+]);
+
 test('the removal type is learned from the last removal the team scheduled', function () {
     [$first, $appointment, $team] = attendRecordAppointment();
     $removalType = AppointmentType::factory()->for($team)->create();

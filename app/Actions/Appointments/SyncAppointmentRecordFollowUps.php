@@ -32,7 +32,7 @@ class SyncAppointmentRecordFollowUps
             appointment: $appointment,
             user: $user,
             followUp: $record->infiltrationRemovalAppointment,
-            scheduledOn: $record->infiltration_removal_place?->schedulesRemoval() ? $record->infiltration_remove_at?->startOfDay() : null,
+            scheduledOn: $record->schedulesInfiltrationRemoval() ? $record->infiltration_remove_at?->startOfDay() : null,
             appointmentTypeId: $attributes['removal_appointment_type_id'],
             mode: AppointmentMode::InPerson,
         );

@@ -163,7 +163,7 @@ new class extends Component
             : __('Indicated in the record of :date.', ['date' => $record->appointment->scheduled_on->format('d/m/Y')]);
         $followUps = [];
 
-        if ($record->infiltration_removal_place?->schedulesRemoval()
+        if ($record->schedulesInfiltrationRemoval()
             && $record->infiltration_remove_at?->gte(today())
             && in_array($record->infiltrationRemovalAppointment?->status, [null, AppointmentStatus::Canceled], true)) {
             $followUps[] = [

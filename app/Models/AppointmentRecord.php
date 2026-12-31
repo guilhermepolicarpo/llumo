@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $infiltration_site
  * @property Carbon|null $infiltration_remove_at
  * @property InfiltrationRemovalPlace|null $infiltration_removal_place
+ * @property bool $schedule_infiltration_removal
  * @property int|null $infiltration_removal_appointment_id
  * @property Carbon|null $return_at
  * @property int|null $return_appointment_id
@@ -50,6 +51,7 @@ use Illuminate\Support\Carbon;
     'infiltration_site',
     'infiltration_remove_at',
     'infiltration_removal_place',
+    'schedule_infiltration_removal',
     'infiltration_removal_appointment_id',
     'return_at',
     'return_appointment_id',
@@ -67,6 +69,15 @@ class AppointmentRecord extends Model
      * @var list<int>
      */
     public const array RETURN_INTERVALS_DAYS = [15, 20, 30, 60];
+
+    /**
+     * The model's default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'schedule_infiltration_removal' => true,
+    ];
 
     /**
      * Get the appointment this record was filled for.
@@ -136,6 +147,15 @@ class AppointmentRecord extends Model
     public function returnAppointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class, 'return_appointment_id');
+    }
+
+    /**
+     * Determine whether this center schedules the removal of the infiltration: it is removed here, and whoever filled
+     * the record chose to keep track of it.
+     */
+    public function schedulesInfiltrationRemoval(): bool
+    {
+        return $this->schedule_infiltration_removal && $this->infiltration_removal_place?->schedulesRemoval() === true;
     }
 
     /**
@@ -217,6 +237,7 @@ class AppointmentRecord extends Model
         return [
             'infiltration_remove_at' => 'datetime',
             'infiltration_removal_place' => InfiltrationRemovalPlace::class,
+            'schedule_infiltration_removal' => 'boolean',
             'return_at' => 'datetime',
         ];
     }

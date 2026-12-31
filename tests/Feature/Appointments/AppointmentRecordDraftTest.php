@@ -63,6 +63,15 @@ test('reopening the record restores the draft', function () {
         ->assertSee('Ana Atendente');
 });
 
+test('reopening the record restores the choice of not scheduling the infiltration removal', function () {
+    Livewire::test('pages::appointments.attend', ['appointment' => $this->appointment])
+        ->set('form.scheduleRemoval', false)
+        ->call('saveDraft');
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $this->appointment])
+        ->assertSet('form.scheduleRemoval', false);
+});
+
 test('a draft older than the saved record is discarded', function () {
     AppointmentRecordDraft::factory()->for($this->appointment)->create([
         'data' => ['observations' => 'Rascunho antigo'],

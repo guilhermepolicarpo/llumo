@@ -8,11 +8,14 @@
     dd/mm/yyyy hh:mm, and the calendar lists the times of the day, interval minutes apart, beside the weeks. Touch
     devices get the system's date and time picker, where midnight stands for no time, as it does in the record.
 
+    badge goes beside the label, as in "Optional".
+
     Any other attribute, such as required or data-test, goes to the text input. The behaviour lives in the dateInput
     Alpine component (resources/js/date-input.js).
 --}}
 @props([
     'label' => null,
+    'badge' => null,
     'min' => null,
     'max' => null,
     'yearSelect' => false,
@@ -30,7 +33,7 @@
 >
     <flux:field>
         @if ($label)
-            <flux:label>{{ $label }}</flux:label>
+            <flux:label :badge="$badge">{{ $label }}</flux:label>
         @endif
 
         <div class="relative">

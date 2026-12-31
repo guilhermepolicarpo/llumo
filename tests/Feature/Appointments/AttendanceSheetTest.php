@@ -2,6 +2,7 @@
 
 use App\Enums\AppointmentMode;
 use App\Enums\AttendanceSheetSection;
+use App\Enums\InfiltrationRemovalPlace;
 use App\Enums\TeamRole;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
@@ -110,6 +111,27 @@ test('the attendance sheet of a completed appointment is printed filled in with 
             'Irmã Clara',
         )->not->toContain('Culto no lar', 'Passe com 3 médiuns')
             ->and(substr_count($pdf->getHtml(), '<span class="blank digits"></span>:<span class="blank digits"></span>'))->toBe(1);
+
+        return true;
+    });
+});
+
+test('the attendance sheet of a direct infiltration has no removal day to fill in', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $appointment = Appointment::factory()->for($team)->inPerson()->completed()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+    ]);
+    AppointmentRecord::factory()->for($appointment)->create([
+        'infiltration_site' => 'Braço direito',
+        'infiltration_removal_place' => InfiltrationRemovalPlace::Direct,
+    ]);
+
+    $this->get(route('appointments.attendance-sheet', ['current_team' => $team, 'appointment' => $appointment]));
+
+    Pdf::assertRespondedWithPdf(function (PdfBuilder $pdf) {
+        expect($pdf->getHtml())
+            ->toContain('Braço direito', 'Infiltração direta')
+            ->not->toContain(__('Remove on day'));
 
         return true;
     });

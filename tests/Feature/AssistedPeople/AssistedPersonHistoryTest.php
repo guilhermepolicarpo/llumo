@@ -214,6 +214,20 @@ test('follow-ups already on the schedule are not flagged', function () {
     expect(Livewire::test('pages::assisted-people.show', ['assistedPerson' => $person])->get('pendingFollowUps'))->toBe([]);
 });
 
+test('an infiltration removal the center does not keep track of is not flagged', function () {
+    $this->travelTo('2026-09-27 10:00:00');
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $person = AssistedPerson::factory()->for($team)->create();
+
+    completedRecordFor($person, '2026-09-20', [
+        'infiltration_remove_at' => '2026-09-30',
+        'infiltration_removal_place' => InfiltrationRemovalPlace::AtTheCenter,
+        'schedule_infiltration_removal' => false,
+    ]);
+
+    expect(Livewire::test('pages::assisted-people.show', ['assistedPerson' => $person])->get('pendingFollowUps'))->toBe([]);
+});
+
 test('an infiltration removal already attended on its day is not flagged, but a canceled one is', function () {
     $this->travelTo('2026-11-06 20:00:00');
     [, $team] = actingAsTeamMember(TeamRole::Owner);
