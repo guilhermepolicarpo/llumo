@@ -45,7 +45,7 @@ test('members can schedule an appointment', function () {
         ->set('notes', '  Trazer exames  ')
         ->call('createAppointment')
         ->assertHasNoErrors()
-        ->assertRedirectToRoute('appointments.index');
+        ->assertRedirectToRoute('appointments.index', ['date' => today()->addWeek()->toDateString()]);
 
     $appointment = $team->appointments()->sole();
 
@@ -71,6 +71,24 @@ test('the schedule form can open with the assisted person and date already chose
         ->test('pages::appointments.create')
         ->assertSet('assistedPersonId', $assistedPerson->id)
         ->assertSet('scheduledOn', today()->addWeek()->toDateString());
+});
+
+test('scheduling from a listed day opens the form on that day and goes back to it when left', function () {
+    $user = User::factory()->create();
+    $team = teamOwnedBy($user);
+    $date = today()->addWeek()->toDateString();
+
+    $this->actingAs($user);
+    $user->switchTeam($team);
+
+    Livewire::withQueryParams(['date' => $date])
+        ->test('pages::appointments.index')
+        ->assertSeeHtml(route('appointments.create', ['date' => $date]));
+
+    Livewire::withQueryParams(['date' => $date])
+        ->test('pages::appointments.create')
+        ->set('scheduledOn', today()->addMonth()->toDateString())
+        ->assertSeeHtml(route('appointments.index', ['date' => $date]));
 });
 
 test('the schedule form ignores an assisted person of another team and an invalid or past date in its link', function (string $date) {
@@ -529,7 +547,7 @@ test('members can update an appointment', function () {
         ->set('notes', '')
         ->call('updateAppointment')
         ->assertHasNoErrors()
-        ->assertRedirectToRoute('appointments.index');
+        ->assertRedirectToRoute('appointments.index', ['date' => today()->addMonth()->toDateString()]);
 
     $appointment->refresh();
 

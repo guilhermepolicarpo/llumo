@@ -277,7 +277,7 @@ test('performing an action from the edit page moves the appointment and returns 
 
     Livewire::test('pages::appointments.edit', ['appointment' => $received])
         ->call('perform', $received->id, 'receive')
-        ->assertRedirect(route('appointments.index'));
+        ->assertRedirect(route('appointments.index', ['date' => $received->scheduled_on->toDateString()]));
 
     Livewire::test('pages::appointments.edit', ['appointment' => $canceled])
         ->dispatch('appointment-action-confirmed', appointmentId: $received->id, action: 'cancel')
@@ -285,7 +285,7 @@ test('performing an action from the edit page moves the appointment and returns 
 
     Livewire::test('pages::appointments.edit', ['appointment' => $canceled])
         ->dispatch('appointment-action-confirmed', appointmentId: $canceled->id, action: 'cancel')
-        ->assertRedirect(route('appointments.index'));
+        ->assertRedirect(route('appointments.index', ['date' => $canceled->scheduled_on->toDateString()]));
 
     expect($received->fresh()->status)->toBe(AppointmentStatus::Waiting)
         ->and($canceled->fresh()->status)->toBe(AppointmentStatus::Canceled);
@@ -299,9 +299,12 @@ test('deleting from the edit page returns to the index', function () {
     $this->actingAs($user);
     $user->switchTeam($team);
 
-    Livewire::test('pages::appointments.edit', ['appointment' => $appointment])
-        ->call('appointmentDeleted')
-        ->assertRedirect(route('appointments.index'));
+    $component = Livewire::test('pages::appointments.edit', ['appointment' => $appointment]);
+
+    $appointment->delete();
+
+    $component->call('appointmentDeleted')
+        ->assertRedirect(route('appointments.index', ['date' => $appointment->scheduled_on->toDateString()]));
 });
 
 test('appointments never received are marked as no-show after their day', function () {

@@ -43,7 +43,7 @@ new class extends Component
 
         Flux::toast(variant: 'success', text: __('Appointment updated.'));
 
-        $this->redirectRoute('appointments.index', navigate: true);
+        $this->redirectToAppointmentDay($this->appointment);
     }
 
     /**
@@ -55,13 +55,13 @@ new class extends Component
         abort_unless($appointmentId === $this->appointment->id, 404);
 
         if ($this->performAppointmentAction($performAppointmentAction, $this->appointment, $action)) {
-            $this->redirectRoute('appointments.index', navigate: true);
+            $this->redirectToAppointmentDay($this->appointment);
         }
     }
 
     public function appointmentDeleted(): void
     {
-        $this->redirectRoute('appointments.index', navigate: true);
+        $this->redirectToAppointmentDay($this->appointment);
     }
 
     /**
@@ -79,7 +79,7 @@ new class extends Component
 }; ?>
 
 <section class="w-full">
-    <x-page-header :heading="__('Edit appointment')" :subheading="__('Update the details of this appointment')" :back-href="route('appointments.index')" :back-label="__('Appointments')">
+    <x-page-header :heading="__('Edit appointment')" :subheading="__('Update the details of this appointment')" :back-href="route('appointments.index', ['date' => $appointment->scheduled_on->toDateString()])" :back-label="__('Appointments')">
         <x-pages::appointments.action-buttons :appointment="$appointment" :edit-as="null" menu-first />
     </x-page-header>
 
@@ -95,7 +95,7 @@ new class extends Component
         />
 
         <div class="flex justify-end gap-2">
-            <flux:button variant="ghost" :href="route('appointments.index')" wire:navigate>
+            <flux:button variant="ghost" :href="route('appointments.index', ['date' => $appointment->scheduled_on->toDateString()])" wire:navigate>
                 {{ __('Cancel') }}
             </flux:button>
 

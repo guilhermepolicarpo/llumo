@@ -98,7 +98,7 @@ new class extends Component
 
         Flux::toast(variant: 'success', text: __('Appointment completed.'));
 
-        $this->redirectRoute('appointments.index', navigate: true);
+        $this->redirectToAppointmentDay($this->appointment);
     }
 
     /**
@@ -114,7 +114,7 @@ new class extends Component
             return;
         }
 
-        $this->redirectRoute('appointments.index', navigate: true);
+        $this->redirectToAppointmentDay($this->appointment);
     }
 
     #[Computed]
@@ -195,7 +195,7 @@ new class extends Component
     <x-page-header
         :heading="__('Appointment record')"
         :subheading="$this->canUpdate ? __('Record what was done in this appointment') : __('See what was recorded in this appointment')"
-        :back-href="route('appointments.index')"
+        :back-href="route('appointments.index', ['date' => $appointment->scheduled_on->toDateString()])"
         :back-label="__('Appointments')"
     >
         <div class="flex flex-wrap items-center gap-3">

@@ -32,4 +32,12 @@ trait InteractsWithAppointmentActions
 
         return true;
     }
+
+    /**
+     * Go to the appointments list on the day of the appointment, so it can be seen there.
+     */
+    protected function redirectToAppointmentDay(Appointment $appointment): void
+    {
+        $this->redirectRoute('appointments.index', ['date' => $appointment->scheduled_on->toDateString()], navigate: true);
+    }
 }

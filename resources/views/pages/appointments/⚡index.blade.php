@@ -546,7 +546,7 @@ new class extends Component
             <flux:button
                 variant="primary"
                 icon="plus"
-                :href="route('appointments.create')"
+                :href="route('appointments.create', array_filter(['date' => $this->date]))"
                 wire:navigate
                 data-test="appointments-new-button"
                 >
