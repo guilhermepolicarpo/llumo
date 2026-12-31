@@ -56,6 +56,11 @@ class AppointmentRecordForm extends Form
      */
     public bool $scheduleRemoval = true;
 
+    /**
+     * The removal date cleared when its scheduling was turned off, given back when it is turned on again.
+     */
+    public string $clearedRemoveAt = '';
+
     public string $removalAppointmentTypeId = '';
 
     /**

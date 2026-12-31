@@ -400,6 +400,67 @@ test('the records that told where the infiltration is removed lose only the plac
     'no infiltration' => [[], true],
 ]);
 
+test('rolling the removal migrations back and running them again keeps which removals are scheduled', function (array $attributes) {
+    $addSwitch = require database_path('migrations/2026_12_31_162451_add_schedule_infiltration_removal_to_appointment_records_table.php');
+    $dropPlace = require database_path('migrations/2026_12_31_170515_drop_infiltration_removal_place_from_appointment_records_table.php');
+    $record = AppointmentRecord::factory()->create($attributes);
+    $before = (array) DB::table('appointment_records')->find($record->id);
+
+    $dropPlace->down();
+    $addSwitch->down();
+    $addSwitch->up();
+    $dropPlace->up();
+
+    expect((array) DB::table('appointment_records')->find($record->id))->toEqual($before);
+})->with([
+    'scheduled' => [['infiltration_site' => 'Braço', 'infiltration_remove_at' => '2026-09-23', 'schedule_infiltration_removal' => true]],
+    'not scheduled' => [['infiltration_site' => 'Braço', 'schedule_infiltration_removal' => false]],
+    'no infiltration' => [['schedule_infiltration_removal' => true]],
+]);
+
+test('turning the removal off by mistake and on again gives back the date and time it had', function () {
+    [, $appointment, $team] = attendRecordAppointment();
+    $removal = Appointment::factory()->for($team)->create(['assisted_person_id' => $appointment->assisted_person_id, 'scheduled_on' => '2026-09-25']);
+    AppointmentRecord::factory()->for($appointment)->create([
+        'mentor_id' => Mentor::factory()->for($team),
+        'infiltration_site' => 'Braço direito',
+        'infiltration_remove_at' => '2026-09-25 17:00',
+        'infiltration_removal_appointment_id' => $removal,
+        'updated_at' => now()->subMinute(),
+    ]);
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
+        ->set('form.scheduleRemoval', false)
+        ->assertSet('form.infiltrationRemoveAt', '')
+        ->call('saveDraft');
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
+        ->assertSet('form.scheduleRemoval', false)
+        ->set('form.scheduleRemoval', true)
+        ->assertSet('form.infiltrationRemoveAt', '2026-09-25 17:00')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($appointment->record->fresh()->infiltration_remove_at->format('Y-m-d H:i'))->toBe('2026-09-25 17:00')
+        ->and(followUpsOf($appointment)->sole())
+        ->id->toBe($removal->id)
+        ->scheduled_on->toDateString()->toBe('2026-09-25');
+});
+
+test('a date chosen while the removal is off takes the time of its type once it is turned on', function () {
+    [$component, , $team] = attendRecordAppointment();
+    $removalType = AppointmentType::factory()->for($team)->startingAt([Weekday::Friday->value => '18:00'])->create();
+
+    $component
+        ->set('form.infiltrationSite', 'Braço direito')
+        ->set('form.removalAppointmentTypeId', (string) $removalType->id)
+        ->set('form.scheduleRemoval', false)
+        ->set('form.infiltrationRemoveAt', '2026-09-25')
+        ->assertSet('form.infiltrationRemoveAt', '2026-09-25')
+        ->set('form.scheduleRemoval', true)
+        ->assertSet('form.infiltrationRemoveAt', '2026-09-25 18:00');
+});
+
 test('the removal type is learned from the last removal the team scheduled', function () {
     [$first, $appointment, $team] = attendRecordAppointment();
     $removalType = AppointmentType::factory()->for($team)->create();
@@ -450,6 +511,22 @@ test('a saved record keeps its removal turned on in a center that usually turns 
 
     Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
         ->assertSet('form.scheduleRemoval', true);
+});
+
+test('a saved record without an infiltration starts with the removal as the center usually leaves it', function () {
+    [, $appointment, $team] = attendRecordAppointment();
+    AppointmentRecord::factory()->for($appointment)->create(['schedule_infiltration_removal' => true]);
+
+    AppointmentRecord::factory()->count(AppointmentRecord::UNSCHEDULED_REMOVALS_TO_TURN_OFF)->create([
+        'appointment_id' => Appointment::factory()->for($team),
+        'infiltration_site' => 'Braço',
+        'schedule_infiltration_removal' => false,
+    ]);
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
+        ->assertSet('form.scheduleRemoval', false)
+        ->set('form.infiltrationSite', 'Braço direito')
+        ->assertSet('form.infiltrationRemoveAt', '');
 });
 
 test('the return date shows how many appointments of the return type it already has and the places left', function () {
@@ -618,8 +695,7 @@ test('the removal time follows the time its type has for the chosen day, and is 
         ->set('form.scheduleRemoval', false)
         ->assertSet('form.infiltrationRemoveAt', '')
         ->set('form.scheduleRemoval', true)
-        ->assertSet('form.infiltrationRemoveAt', '2026-09-23 18:30')
-        ->set('form.infiltrationRemoveAt', '2026-09-25')
+        ->assertSet('form.infiltrationRemoveAt', '2026-09-25 18:00')
         ->call('save')
         ->assertHasNoErrors();
 

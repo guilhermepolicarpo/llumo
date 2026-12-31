@@ -533,8 +533,10 @@ new class extends Component
                             <div class="grid items-start gap-4 @2xl:grid-cols-2">
                                 <flux:input wire:model.live.blur="form.infiltrationSite" :label="__('Site or reason')" :placeholder="__('E.g. Right arm or emotional state')" data-test="appointment-record-infiltration-site-input" />
 
+                                {{-- The switch's change does not bubble up to the form, so it asks for the draft to be kept itself. --}}
                                 <flux:switch
                                     wire:model.live="form.scheduleRemoval"
+                                    x-on:change="schedule()"
                                     :label="__('Schedule the removal')"
                                     :description="__('Turn it off for a direct infiltration, or when the center does not keep track of the removal.')"
                                     align="left"
