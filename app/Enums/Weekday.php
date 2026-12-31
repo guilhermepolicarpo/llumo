@@ -3,6 +3,7 @@
 namespace App\Enums;
 
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Support\Arr;
 
 /**
@@ -24,6 +25,22 @@ enum Weekday: int
     public static function of(CarbonInterface $date): self
     {
         return self::from($date->dayOfWeekIso);
+    }
+
+    /**
+     * Get the display label for the weekday, without the "-feira" in Portuguese, as in "quarta".
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Monday => __('Monday'),
+            self::Tuesday => __('Tuesday'),
+            self::Wednesday => __('Wednesday'),
+            self::Thursday => __('Thursday'),
+            self::Friday => __('Friday'),
+            self::Saturday => __('Saturday'),
+            self::Sunday => __('Sunday'),
+        };
     }
 
     /**
@@ -49,8 +66,29 @@ enum Weekday: int
      */
     public static function pluralList(iterable $weekdays): string
     {
+        return self::join($weekdays, fn (self $weekday): string => $weekday->pluralLabel());
+    }
+
+    /**
+     * Join the given weekdays in week order by their labels, as in "Monday and Wednesday".
+     *
+     * @param  iterable<self>  $weekdays
+     */
+    public static function list(iterable $weekdays): string
+    {
+        return self::join($weekdays, fn (self $weekday): string => $weekday->label());
+    }
+
+    /**
+     * Join the given weekdays in week order by the given label.
+     *
+     * @param  iterable<self>  $weekdays
+     * @param  Closure(self): string  $label
+     */
+    private static function join(iterable $weekdays, Closure $label): string
+    {
         return Arr::join(
-            collect($weekdays)->sortBy(fn (self $weekday): int => $weekday->value)->map(fn (self $weekday): string => $weekday->pluralLabel())->all(),
+            collect($weekdays)->sortBy(fn (self $weekday): int => $weekday->value)->map($label)->all(),
             ', ',
             ' '.__('and').' ',
         );
