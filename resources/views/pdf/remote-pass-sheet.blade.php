@@ -109,7 +109,7 @@
                     @endif
                     <td class="card" data-test="remote-pass-card">
                         <div class="card-name">{{ $pass['passType']->name }}</div>
-                        @if ($cardSchedule = $pass['passType']->remoteCardScheduleLabel())
+                        @if ($cardSchedule = $pass['passType']->remoteCardScheduleLabel($pass['dates']))
                             <div class="card-schedule">{{ $cardSchedule }}</div>
                         @endif
 

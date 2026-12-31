@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\TimeOfDay;
 use App\Concerns\MatchesNameByWords;
 use App\Enums\Weekday;
+use Carbon\CarbonImmutable;
 use Database\Factories\PassTypeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
@@ -94,22 +95,30 @@ class PassType extends Model
      */
     public function remoteScheduleLabel(): ?string
     {
-        return $this->joinRemoteSchedule(', ', $this->remoteTimeLabel());
+        return $this->joinRemoteSchedule($this->remote_weekdays ?? [], ', ', $this->remoteTimeLabel());
     }
 
     /**
      * Get when the center gives this pass remotely the short way the pass room cards show it, as in
-     * "Wednesdays · 8pm to 8:30pm", or null when it has not set the days nor the time.
+     * "Wednesdays · 8pm to 8:30pm", or null when there are no days nor time to show.
+     *
+     * The days are those the chosen dates fall on, which may differ from the ones the center set; without any date,
+     * they are the ones it set.
+     *
+     * @param  list<CarbonImmutable>  $dates
      */
-    public function remoteCardScheduleLabel(): ?string
+    public function remoteCardScheduleLabel(array $dates = []): ?string
     {
+        $weekdays = $dates === []
+            ? $this->remote_weekdays ?? []
+            : collect($dates)->map(fn (CarbonImmutable $date): Weekday => Weekday::of($date))->unique();
         $hours = $this->remoteHours();
 
         if ($hours === null) {
-            return $this->joinRemoteSchedule(' · ', null);
+            return $this->joinRemoteSchedule($weekdays, ' · ', null);
         }
 
-        return $this->joinRemoteSchedule(' · ', __(':start to :end', $hours));
+        return $this->joinRemoteSchedule($weekdays, ' · ', __(':start to :end', $hours));
     }
 
     /**
@@ -140,13 +149,13 @@ class PassType extends Model
     }
 
     /**
-     * Join the remote weekdays, as in "Mondays and Wednesdays", and the given time with the separator.
+     * Join the given weekdays, as in "Mondays and Wednesdays", and the given time with the separator.
+     *
+     * @param  iterable<Weekday>  $weekdays
      */
-    private function joinRemoteSchedule(string $separator, ?string $time): ?string
+    private function joinRemoteSchedule(iterable $weekdays, string $separator, ?string $time): ?string
     {
-        $weekdays = Weekday::pluralList($this->remote_weekdays ?? []);
-
-        $schedule = collect([$weekdays, $time])->filter()->implode($separator);
+        $schedule = collect([Weekday::pluralList($weekdays), $time])->filter()->implode($separator);
 
         return $schedule === '' ? null : ucfirst($schedule);
     }

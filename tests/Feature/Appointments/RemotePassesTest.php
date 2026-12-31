@@ -189,6 +189,35 @@ test('members print the remote pass sheet with a card per pass type and the assi
     });
 });
 
+test('the pass room card names the weekdays of the chosen dates', function (array $dates, string $schedule) {
+    [, $team] = actingAsTeamMember(TeamRole::Member);
+    $appointment = Appointment::factory()->for($team)->remote()->inProgress()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+        'scheduled_on' => '2026-11-09',
+    ]);
+    $passType = PassType::factory()->for($team)->create([
+        'remote_weekdays' => [Weekday::Wednesday],
+        'remote_starts_at' => '20:00',
+        'remote_ends_at' => '20:30',
+    ]);
+    PassPrescription::factory()
+        ->for(AppointmentRecord::factory()->for($appointment)->create())
+        ->for($passType)
+        ->create(['quantity' => 3, 'mode' => AppointmentMode::Remote])
+        ->sessions()->createMany(array_map(fn (string $date): array => ['scheduled_on' => $date], $dates));
+
+    Pdf::fake();
+
+    $this->get(route('appointments.remote-pass-sheet', ['current_team' => $team, 'appointment' => $appointment]))->assertOk();
+
+    Pdf::assertRespondedWithPdf(fn (PdfBuilder $pdf) => str_contains($pdf->getHtml(), '<div class="card-schedule">'.$schedule.'</div>'));
+})->with([
+    'all on another weekday' => [['2026-11-13', '2026-11-20', '2026-11-27'], 'Sextas-feiras · 20h às 20h30'],
+    'on different weekdays' => [['2026-11-13', '2026-11-18', '2026-11-20'], 'Quartas-feiras e sextas-feiras · 20h às 20h30'],
+    'some left blank' => [['2026-11-13'], 'Sextas-feiras · 20h às 20h30'],
+    'all left blank' => [[], 'Quartas-feiras · 20h às 20h30'],
+]);
+
 test('the remote pass sheet is printable only for a saved record with a remote pass', function (Closure $prescribe, int $status) {
     [, $team] = actingAsTeamMember(TeamRole::Member);
     $appointment = Appointment::factory()->for($team)->remote()->inProgress()->create([
