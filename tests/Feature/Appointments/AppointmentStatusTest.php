@@ -5,6 +5,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\TeamRole;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
+use App\Models\AppointmentType;
 use App\Models\AssistedPerson;
 use App\Models\Mentor;
 use App\Models\User;
@@ -277,7 +278,7 @@ test('performing an action from the edit page moves the appointment and returns 
 
     Livewire::test('pages::appointments.edit', ['appointment' => $received])
         ->call('perform', $received->id, 'receive')
-        ->assertRedirect(route('appointments.index'));
+        ->assertRedirect(route('appointments.index', ['date' => $received->scheduled_on->toDateString()]));
 
     Livewire::test('pages::appointments.edit', ['appointment' => $canceled])
         ->dispatch('appointment-action-confirmed', appointmentId: $received->id, action: 'cancel')
@@ -285,7 +286,7 @@ test('performing an action from the edit page moves the appointment and returns 
 
     Livewire::test('pages::appointments.edit', ['appointment' => $canceled])
         ->dispatch('appointment-action-confirmed', appointmentId: $canceled->id, action: 'cancel')
-        ->assertRedirect(route('appointments.index'));
+        ->assertRedirect(route('appointments.index', ['date' => $canceled->scheduled_on->toDateString()]));
 
     expect($received->fresh()->status)->toBe(AppointmentStatus::Waiting)
         ->and($canceled->fresh()->status)->toBe(AppointmentStatus::Canceled);
@@ -299,9 +300,12 @@ test('deleting from the edit page returns to the index', function () {
     $this->actingAs($user);
     $user->switchTeam($team);
 
-    Livewire::test('pages::appointments.edit', ['appointment' => $appointment])
-        ->call('appointmentDeleted')
-        ->assertRedirect(route('appointments.index'));
+    $component = Livewire::test('pages::appointments.edit', ['appointment' => $appointment]);
+
+    $appointment->delete();
+
+    $component->call('appointmentDeleted')
+        ->assertRedirect(route('appointments.index', ['date' => $appointment->scheduled_on->toDateString()]));
 });
 
 test('appointments never received are marked as no-show after their day', function () {
@@ -431,6 +435,53 @@ test('the index opens the pending list or the day named in the link', function (
         ->test('pages::appointments.index')
         ->assertSet('date', today()->toDateString())
         ->assertSee('Carla Hoje');
+});
+
+test('the pending list links to its appointments in a way that leads back to it', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $appointment = Appointment::factory()->for($team)->remote()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+        'scheduled_on' => today()->subDay(),
+    ]);
+
+    $editUrl = route('appointments.edit', ['appointment' => $appointment, 'pending' => 1]);
+    $attendUrl = route('appointments.attend', ['appointment' => $appointment, 'pending' => 1]);
+
+    Livewire::withQueryParams(['pending' => 1])
+        ->test('pages::appointments.index')
+        ->assertSeeHtml([$editUrl, $attendUrl, route('appointments.create', ['pending' => 1])]);
+
+    Livewire::withQueryParams(['pending' => 1])
+        ->test('pages::appointments.edit', ['appointment' => $appointment])
+        ->assertSeeHtml([$attendUrl, route('appointments.index', ['pending' => 1])]);
+});
+
+test('actions and deletion on an appointment opened from the pending list go back to it', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    [$canceled, $deleted] = Appointment::factory()->count(2)->for($team)->remote()->create(['scheduled_on' => today()->subDay()]);
+
+    Livewire::withQueryParams(['pending' => 1])
+        ->test('pages::appointments.edit', ['appointment' => $canceled])
+        ->call('perform', $canceled->id, 'cancel')
+        ->assertRedirect(route('appointments.index', ['pending' => 1]));
+
+    Livewire::withQueryParams(['pending' => 1])
+        ->test('pages::appointments.edit', ['appointment' => $deleted])
+        ->call('appointmentDeleted')
+        ->assertRedirect(route('appointments.index', ['pending' => 1]));
+});
+
+test('rescheduling an appointment opened from the pending list goes to its new day', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $appointment = Appointment::factory()->for($team)->inPerson()->create(['scheduled_on' => today()->subDay()]);
+    $newDate = today()->addWeek()->toDateString();
+
+    Livewire::withQueryParams(['pending' => 1])
+        ->test('pages::appointments.edit', ['appointment' => $appointment])
+        ->set('scheduledOn', $newDate)
+        ->call('updateAppointment')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('appointments.index', ['date' => $newDate]));
 });
 
 test('only owners and admins start or reopen appointments older than seven days, while anyone can still close them', function (TeamRole $role, string $action, bool $isAllowed) {

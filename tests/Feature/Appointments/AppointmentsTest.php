@@ -45,7 +45,7 @@ test('members can schedule an appointment', function () {
         ->set('notes', '  Trazer exames  ')
         ->call('createAppointment')
         ->assertHasNoErrors()
-        ->assertRedirectToRoute('appointments.index');
+        ->assertRedirectToRoute('appointments.index', ['date' => today()->addWeek()->toDateString()]);
 
     $appointment = $team->appointments()->sole();
 
@@ -72,6 +72,29 @@ test('the schedule form can open with the assisted person and date already chose
         ->assertSet('assistedPersonId', $assistedPerson->id)
         ->assertSet('scheduledOn', today()->addWeek()->toDateString());
 });
+
+test('the new appointment button carries the listed day', function () {
+    actingAsTeamMember(TeamRole::Owner);
+    $date = today()->addWeek()->toDateString();
+
+    Livewire::withQueryParams(['date' => $date])
+        ->test('pages::appointments.index')
+        ->assertSeeHtml(route('appointments.create', ['date' => $date]));
+});
+
+test('leaving the schedule form goes back to the list it was opened from', function (array $query, array $listParameters) {
+    actingAsTeamMember(TeamRole::Owner);
+
+    Livewire::withQueryParams($query)
+        ->test('pages::appointments.create')
+        ->assertSet('scheduledOn', today()->toDateString())
+        ->assertSeeHtml(route('appointments.index', $listParameters));
+})->with([
+    'a past day' => fn () => [['date' => today()->subDay()->toDateString()], ['date' => today()->subDay()->toDateString()]],
+    'the pending list' => fn () => [['pending' => 1], ['pending' => 1]],
+    'an invalid day' => fn () => [['date' => 'amanhã'], ['date' => today()->toDateString()]],
+    'no list' => fn () => [[], ['date' => today()->toDateString()]],
+]);
 
 test('the schedule form ignores an assisted person of another team and an invalid or past date in its link', function (string $date) {
     $user = User::factory()->create();
@@ -529,7 +552,7 @@ test('members can update an appointment', function () {
         ->set('notes', '')
         ->call('updateAppointment')
         ->assertHasNoErrors()
-        ->assertRedirectToRoute('appointments.index');
+        ->assertRedirectToRoute('appointments.index', ['date' => today()->addMonth()->toDateString()]);
 
     $appointment->refresh();
 

@@ -102,7 +102,7 @@ test('completing the appointment saves the record, finishes it and only then off
         ->set('form.observations', 'Tudo certo')
         ->call('complete')
         ->assertHasNoErrors()
-        ->assertRedirectToRoute('appointments.index');
+        ->assertRedirectToRoute('appointments.index', ['date' => $appointment->scheduled_on->toDateString()]);
 
     expect($appointment->fresh()->status)->toBe(AppointmentStatus::Completed)
         ->and($appointment->record->observations)->toBe('Tudo certo');
@@ -140,6 +140,22 @@ test('whoever records an appointment someone else attends takes it over from whe
     'completing' => ['complete', AppointmentStatus::Completed],
 ]);
 
+test('finishing or returning to the queue an appointment opened from the pending list goes back to it', function (string $method) {
+    [, $team] = actingAsTeamMember(TeamRole::Owner);
+    $appointment = Appointment::factory()->for($team)->inPerson()->inProgress()->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
+        'scheduled_on' => today()->subDay(),
+    ]);
+
+    Livewire::withQueryParams(['pending' => 1])
+        ->test('pages::appointments.attend', ['appointment' => $appointment])
+        ->assertSeeHtml(route('appointments.index', ['pending' => 1]))
+        ->set('form.mentorId', (string) Mentor::factory()->for($team)->create()->id)
+        ->call($method)
+        ->assertHasNoErrors()
+        ->assertRedirect(route('appointments.index', ['pending' => 1]));
+})->with(['complete', 'returnToQueue']);
+
 test('returning to the queue keeps the unsaved record as a draft', function () {
     $user = User::factory()->create();
     $team = teamOwnedBy($user);
@@ -153,7 +169,7 @@ test('returning to the queue keeps the unsaved record as a draft', function () {
     Livewire::test('pages::appointments.attend', ['appointment' => $appointment])
         ->set('form.observations', 'Rascunho')
         ->call('returnToQueue')
-        ->assertRedirectToRoute('appointments.index');
+        ->assertRedirectToRoute('appointments.index', ['date' => $appointment->scheduled_on->toDateString()]);
 
     expect($appointment->fresh()->status)->toBe(AppointmentStatus::Waiting)
         ->and($appointment->record()->exists())->toBeFalse()

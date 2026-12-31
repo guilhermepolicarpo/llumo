@@ -309,6 +309,17 @@ new class extends Component
         $this->selectedPrintIds = array_values(array_intersect($this->selectedPrintIds, $this->printIds['both']));
     }
 
+    /**
+     * Get the route parameters that name this list, for the pages opened from it to come back to it.
+     *
+     * @return array{pending: int}|array{date?: string}
+     */
+    #[Computed]
+    public function listParameters(): array
+    {
+        return $this->pending ? ['pending' => 1] : array_filter(['date' => $this->date]);
+    }
+
     #[Computed]
     public function filteredDate(): ?CarbonInterface
     {
@@ -546,7 +557,7 @@ new class extends Component
             <flux:button
                 variant="primary"
                 icon="plus"
-                :href="route('appointments.create')"
+                :href="route('appointments.create', $this->listParameters)"
                 wire:navigate
                 data-test="appointments-new-button"
                 >
@@ -783,7 +794,7 @@ new class extends Component
                                 </flux:table.cell>
 
                                 <flux:table.cell align="end" class="relative z-10">
-                                    <x-pages::appointments.action-buttons :appointment="$appointment" size="sm" />
+                                    <x-pages::appointments.action-buttons :appointment="$appointment" :list-parameters="$this->listParameters" size="sm" />
                                 </flux:table.cell>
                             </flux:table.row>
                         @endforeach
@@ -1008,14 +1019,14 @@ new class extends Component
                 @if ($opensRecord || AppointmentAction::availableFor($selectedAppointment, auth()->user()) !== [])
                     <x-slot:footer data-test="appointment-details-actions">
                         <div class="flex flex-wrap items-center justify-end gap-2">
-                            <x-pages::appointments.action-buttons :appointment="$selectedAppointment" edit-as="button" menu-first menu-apart emphasize-main class="flex-wrap" />
+                            <x-pages::appointments.action-buttons :appointment="$selectedAppointment" :list-parameters="$this->listParameters" edit-as="button" menu-first menu-apart emphasize-main class="flex-wrap" />
 
                             @if ($opensRecord)
                                 <flux:button
                                     variant="primary"
                                     icon="clipboard-document-list"
                                     icon:variant="outline"
-                                    :href="route('appointments.attend', ['appointment' => $selectedAppointment])"
+                                    :href="route('appointments.attend', ['appointment' => $selectedAppointment, ...$this->listParameters])"
                                     wire:navigate
                                     data-test="appointment-details-record-button"
                                     >
