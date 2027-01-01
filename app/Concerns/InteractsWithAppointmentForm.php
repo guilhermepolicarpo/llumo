@@ -34,7 +34,7 @@ trait InteractsWithAppointmentForm
     #[Computed]
     public function appointmentTypes(): Collection
     {
-        return Auth::user()->currentTeam->appointmentTypes()->withCalendars()->orderBy('name')->get(['id', 'team_id', 'name', 'requires_record', 'daily_limit', 'weekdays', 'uses_calendar', 'exclusive_day']);
+        return Auth::user()->currentTeam->appointmentTypes()->withExclusiveDays()->orderBy('name')->get();
     }
 
     /**

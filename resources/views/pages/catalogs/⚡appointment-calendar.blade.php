@@ -63,10 +63,7 @@ new class extends Component
             return;
         }
 
-        $newDates = $syncCalendarDates->handle($team, array_map(
-            fn (array $row): array => [...$row, 'appointment_type_id' => (int) $row['appointment_type_id']],
-            $rows,
-        ));
+        $newDates = $syncCalendarDates->handle($team, $rows);
 
         $conflicts = array_sum(Arr::only($this->conflicts, $newDates));
 
@@ -103,7 +100,7 @@ new class extends Component
     public function upcomingDates(): Collection
     {
         return $this->team()->calendarDates()
-            ->with('appointmentType:id,name,exclusive_day')
+            ->with('appointmentType:id,name')
             ->upcoming()
             ->orderBy('date')
             ->get();
@@ -117,12 +114,10 @@ new class extends Component
     #[Computed]
     public function conflicts(): array
     {
-        return $this->team()->appointments()
-            ->whereRelation('appointmentType', 'requires_record', true)
-            ->whereExists(AppointmentTypeDate::query()
-                ->whereIn('appointment_type_id', $this->calendarTypes->where('exclusive_day', true)->modelKeys())
-                ->whereColumn('appointment_type_dates.appointment_type_id', '!=', 'appointments.appointment_type_id')
-                ->whereColumn('appointment_type_dates.date', 'appointments.scheduled_on'))
+        $team = $this->team();
+
+        return $team->appointments()
+            ->onExclusiveDayOfAnotherType($team)
             ->where('scheduled_on', '>=', today()->toDateString())
             ->takingPlace()
             ->groupBy('scheduled_on')
@@ -169,7 +164,13 @@ new class extends Component
         @endif
 
         <div class="space-y-6">
-            @if ($this->calendarTypes->isNotEmpty())
+            @if ($this->calendarTypes->isEmpty())
+                <flux:card class="flex flex-col items-center gap-4 py-8 text-center">
+                    <flux:text>{{ __('No type uses a calendar yet. Edit an appointment type and choose ":option" in ":field".', ['option' => __('Calendar dates'), 'field' => __('When it takes place')]) }}</flux:text>
+
+                    <flux:button size="sm" :href="route('team-settings.appointment-types')" wire:navigate data-test="calendar-appointment-types-link">{{ __('Appointment types') }}</flux:button>
+                </flux:card>
+            @else
                 <flux:card class="[--flux-card-padding:1rem]">
                     <flux:heading class="mb-2">{{ __('Types with a calendar') }}</flux:heading>
 
@@ -197,42 +198,34 @@ new class extends Component
                         @endforeach
                     </div>
                 </flux:card>
-            @endif
 
-            @foreach ($this->months() as $month => $days)
-                <flux:card wire:key="month-{{ $month }}" class="[--flux-card-padding:1rem]" data-test="calendar-month">
-                    <flux:heading class="mb-2">{{ $month }}</flux:heading>
+                @foreach ($this->months() as $month => $days)
+                    <flux:card wire:key="month-{{ $month }}" class="[--flux-card-padding:1rem]" data-test="calendar-month">
+                        <flux:heading class="mb-2">{{ $month }}</flux:heading>
 
-                    <div class="divide-y divide-zinc-100 dark:divide-white/10">
-                        @foreach ($days as $day => $dates)
-                            @php($date = $dates->first()->date)
+                        <div class="divide-y divide-zinc-100 dark:divide-white/10">
+                            @foreach ($days as $day => $dates)
+                                @php($date = $dates->first()->date)
 
-                            <div wire:key="day-{{ $day }}" class="flex flex-wrap items-start gap-x-4 gap-y-1 py-2 text-sm" data-test="calendar-date-row">
-                                <span class="w-24 shrink-0 tabular-nums text-zinc-500 dark:text-zinc-400">{{ $date->format('d/m') }} · {{ App\Enums\Weekday::of($date)->shortLabel() }}</span>
+                                <div wire:key="day-{{ $day }}" class="flex flex-wrap items-start gap-x-4 gap-y-1 py-2 text-sm" data-test="calendar-date-row">
+                                    <span class="w-24 shrink-0 tabular-nums text-zinc-500 dark:text-zinc-400">{{ $date->format('d/m') }} · {{ App\Enums\Weekday::of($date)->shortLabel() }}</span>
 
-                                <div class="grow space-y-1 text-zinc-800 dark:text-white">
-                                    @foreach ($dates as $typeDate)
-                                        <div wire:key="date-{{ $typeDate->id }}">{{ $typeDate->appointmentType->name }}</div>
-                                    @endforeach
+                                    <div class="grow space-y-1 text-zinc-800 dark:text-white">
+                                        @foreach ($dates as $typeDate)
+                                            <div wire:key="date-{{ $typeDate->id }}">{{ $typeDate->appointmentType->name }}</div>
+                                        @endforeach
+                                    </div>
+
+                                    @if ($conflicts = $this->conflicts[$day] ?? 0)
+                                        <a href="{{ route('appointments.index', ['date' => $day]) }}" wire:navigate data-test="calendar-date-conflicts">
+                                            <flux:badge size="sm" color="amber">{{ trans_choice('1 appointment with a record on an exclusive day|:count appointments with a record on an exclusive day', $conflicts) }}</flux:badge>
+                                        </a>
+                                    @endif
                                 </div>
-
-                                @if ($conflicts = $this->conflicts[$day] ?? 0)
-                                    <a href="{{ route('appointments.index', ['date' => $day]) }}" wire:navigate data-test="calendar-date-conflicts">
-                                        <flux:badge size="sm" color="amber">{{ trans_choice('1 appointment with a record on an exclusive day|:count appointments with a record on an exclusive day', $conflicts) }}</flux:badge>
-                                    </a>
-                                @endif
-                            </div>
-                        @endforeach
-                    </div>
-                </flux:card>
-            @endforeach
-
-            @if ($this->calendarTypes->isEmpty())
-                <flux:card class="flex flex-col items-center gap-4 py-8 text-center">
-                    <flux:text>{{ __('No type uses a calendar yet. Edit an appointment type and choose ":option" in ":field".', ['option' => __('Calendar dates'), 'field' => __('When it takes place')]) }}</flux:text>
-
-                    <flux:button size="sm" :href="route('team-settings.appointment-types')" wire:navigate data-test="calendar-appointment-types-link">{{ __('Appointment types') }}</flux:button>
-                </flux:card>
+                            @endforeach
+                        </div>
+                    </flux:card>
+                @endforeach
             @endif
         </div>
     </x-pages::team-settings.layout>

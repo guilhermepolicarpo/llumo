@@ -18,7 +18,6 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['appointment_type_id', 'date']);
-            $table->index('date');
         });
     }
 

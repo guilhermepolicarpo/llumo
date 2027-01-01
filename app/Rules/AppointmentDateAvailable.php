@@ -59,7 +59,7 @@ class AppointmentDateAvailable implements DataAwareRule, ValidationRule
         }
 
         $reason = $this->team->appointmentTypes()
-            ->withCalendars()
+            ->withExclusiveDays()
             ->find((int) $appointmentTypeId)
             ?->blockedReasonOn($day);
 

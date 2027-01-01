@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentTypeSchedule;
 use App\Enums\Weekday;
 use Carbon\CarbonInterface;
 use Database\Factories\AppointmentTypeFactory;
@@ -93,15 +94,15 @@ class AppointmentType extends Model
     }
 
     /**
-     * Scope the query to load what tells on which dates the types can be scheduled, so checking many dates of many types
-     * does not query again.
+     * Scope the query to load the exclusive days of the team, so checking many dates of a type does not query again. The
+     * dates of each type are left to load when needed, as only the chosen ones are checked.
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
-    protected function withCalendars(Builder $query): void
+    protected function withExclusiveDays(Builder $query): void
     {
-        $query->with(['dates', 'team.exclusiveAppointmentTypes.dates']);
+        $query->with('team.exclusiveAppointmentTypes.dates');
     }
 
     /**
@@ -129,6 +130,8 @@ class AppointmentType extends Model
     /**
      * Determine whether the two types cannot take place on the same day: one has the day to itself and the other requires
      * a record. Types without a record can always share the day.
+     *
+     * Appointment::onExclusiveDayOfAnotherType() is the same rule as a query.
      */
     public function clashesWith(self $other): bool
     {
@@ -175,6 +178,18 @@ class AppointmentType extends Model
     public function upcomingDates(int $limit): array
     {
         return array_slice($this->calendarDatesFrom(today()), 0, $limit);
+    }
+
+    /**
+     * Get how the days on which appointments of this type take place are chosen.
+     */
+    public function schedule(): AppointmentTypeSchedule
+    {
+        return match (true) {
+            $this->uses_calendar => AppointmentTypeSchedule::Calendar,
+            $this->hasWeekdays() => AppointmentTypeSchedule::Weekdays,
+            default => AppointmentTypeSchedule::AnyDay,
+        };
     }
 
     /**
@@ -245,13 +260,9 @@ class AppointmentType extends Model
      */
     public function weekdaysShortLabel(): string
     {
-        if ($this->uses_calendar) {
-            return __('Calendar dates');
-        }
-
-        return $this->hasWeekdays()
+        return $this->schedule() === AppointmentTypeSchedule::Weekdays
             ? $this->sortedWeekdays()->map(fn (Weekday $weekday): string => trim($weekday->shortLabel().' '.($this->weekday_times[$weekday->value] ?? '')))->implode(', ')
-            : __('Any day');
+            : $this->schedule()->label();
     }
 
     /**

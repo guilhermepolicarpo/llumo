@@ -6,6 +6,7 @@ use App\Actions\Appointments\SaveAppointmentRecordDraft;
 use App\Actions\AppointmentTypes\CreateAppointmentType;
 use App\Actions\Catalogs\CreateCatalogEntry;
 use App\Enums\AppointmentMode;
+use App\Enums\AppointmentTypeSchedule;
 use App\Enums\Catalog;
 use App\Livewire\Forms\AppointmentRecordForm;
 use App\Models\Appointment;
@@ -127,7 +128,7 @@ trait InteractsWithAppointmentRecordForm
     #[Computed]
     public function appointmentTypes(): Collection
     {
-        return $this->appointment->team->appointmentTypes()->withCalendars()->orderBy('name')->get(['id', 'team_id', 'name', 'requires_record', 'daily_limit', 'weekdays', 'weekday_times', 'uses_calendar', 'exclusive_day']);
+        return $this->appointment->team->appointmentTypes()->withExclusiveDays()->orderBy('name')->get();
     }
 
     /**
@@ -273,7 +274,7 @@ trait InteractsWithAppointmentRecordForm
 
         $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
 
-        $takesPlaceOnAnyDay = ! $removalType?->uses_calendar && ! $removalType?->hasWeekdays();
+        $takesPlaceOnAnyDay = $removalType === null || $removalType->schedule() === AppointmentTypeSchedule::AnyDay;
 
         $removeOn = $this->nextOfferedDayFrom($this->form->removalAppointmentTypeId, $this->appointment->scheduled_on->addDays($takesPlaceOnAnyDay ? 3 : 1));
 

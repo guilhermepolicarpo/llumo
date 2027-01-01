@@ -61,11 +61,7 @@ class AppointmentTypeForm extends Form
         $this->weekdays = array_values($appointmentType->weekdays?->map(fn (Weekday $weekday): string => (string) $weekday->value)->all() ?? []);
 
         $this->exclusiveDay = $appointmentType->exclusive_day;
-        $this->schedule = match (true) {
-            $appointmentType->uses_calendar => AppointmentTypeSchedule::Calendar->value,
-            $appointmentType->hasWeekdays() => AppointmentTypeSchedule::Weekdays->value,
-            default => AppointmentTypeSchedule::AnyDay->value,
-        };
+        $this->schedule = $appointmentType->schedule()->value;
 
         $this->weekdayTimes = array_replace($this->weekdayTimes, $appointmentType->weekday_times ?? []);
     }

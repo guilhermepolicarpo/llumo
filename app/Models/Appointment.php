@@ -96,6 +96,23 @@ class Appointment extends Model
     }
 
     /**
+     * Scope the query to the appointments with a record on the exclusive day of another of the team's types, scheduled
+     * before the day was set. It is AppointmentType::clashesWith() as a query.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function onExclusiveDayOfAnotherType(Builder $query, Team $team): void
+    {
+        $query
+            ->whereRelation('appointmentType', 'requires_record', true)
+            ->whereExists(AppointmentTypeDate::query()
+                ->whereIn('appointment_type_id', $team->exclusiveAppointmentTypes()->select('id'))
+                ->whereColumn('appointment_type_dates.appointment_type_id', '!=', 'appointments.appointment_type_id')
+                ->whereColumn('appointment_type_dates.date', 'appointments.scheduled_on'));
+    }
+
+    /**
      * Get the type of this appointment, including deleted types.
      *
      * @return BelongsTo<AppointmentType, $this>

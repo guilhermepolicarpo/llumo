@@ -14,7 +14,7 @@ class SyncCalendarDates
      *
      * Appointments already scheduled are kept.
      *
-     * @param  list<array{date: string, appointment_type_id: int}>  $dates
+     * @param  list<array{date: string, appointment_type_id: int|numeric-string}>  $dates
      * @return list<string> the dates, as "Y-m-d", added to the calendar of any type
      */
     public function handle(Team $team, array $dates): array
@@ -28,7 +28,7 @@ class SyncCalendarDates
             AppointmentTypeDate::query()->whereKey($current->diffKeys($wanted)->modelKeys())->delete();
 
             $added = $wanted->diffKeys($current);
-            $added->each(fn (array $date): AppointmentTypeDate => AppointmentTypeDate::query()->create($date));
+            AppointmentTypeDate::query()->fillAndInsert($added->values()->all());
 
             return array_values(array_unique($added->map(fn (array $date): string => $date['date'])->all()));
         });

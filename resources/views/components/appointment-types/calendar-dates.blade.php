@@ -10,8 +10,7 @@
         locale: @js(str_replace('_', '-', app()->getLocale())),
         types: @js((object) $appointmentTypes->mapWithKeys(fn ($appointmentType) => [(string) $appointmentType->id => [
             'name' => $appointmentType->name,
-            'exclusive' => $appointmentType->exclusive_day,
-            'requiresRecord' => $appointmentType->requires_record,
+            'clashesWith' => $appointmentTypes->filter($appointmentType->clashesWith(...))->map(fn ($other) => (string) $other->id)->values()->all(),
         ]])->all()),
         clashHint: @js(__('An exclusive day takes no other type with a record.')),
     })"
