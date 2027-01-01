@@ -1,38 +1,29 @@
 <?php
 
-use App\Actions\AppointmentTypes\RemoveAppointmentTypeCalendar;
-use App\Actions\AppointmentTypes\SyncReservedDates;
-use App\Concerns\FindsTeamAppointmentTypes;
+use App\Actions\AppointmentTypes\SyncCalendarDates;
+use App\Models\Team;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\AppointmentTypeDate;
 use App\Rules\AppointmentTypeDateRules;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Computed;
-use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 new class extends Component
 {
-    use FindsTeamAppointmentTypes;
-
     /**
-     * The upcoming dates being marked in the flyout, as "Y-m-d", with the id of the type each is reserved for.
+     * The upcoming dates being set in the flyout, as "Y-m-d", with the ids of the types that take place on each.
      *
-     * @var array<string, string>
+     * @var array<string, list<string>>
      */
     public array $dates = [];
-
-    #[Locked]
-    public ?int $removingId = null;
-
-    public string $removingName = '';
 
     public function mount(): void
     {
@@ -45,38 +36,47 @@ new class extends Component
     public function editDates(): void
     {
         $this->dates = $this->upcomingDates
-            ->mapWithKeys(fn (AppointmentTypeDate $reserved): array => [$reserved->date->toDateString() => (string) $reserved->appointment_type_id])
+            ->groupBy(fn (AppointmentTypeDate $date): string => $date->date->toDateString())
+            ->map(fn (Collection $dates): array => $dates->map(fn (AppointmentTypeDate $date): string => (string) $date->appointment_type_id)->all())
             ->all();
         $this->resetValidation();
 
-        Flux::modal('reserved-dates')->show();
+        Flux::modal('calendar-dates')->show();
     }
 
-    public function saveDates(SyncReservedDates $syncReservedDates): void
+    public function saveDates(SyncCalendarDates $syncCalendarDates): void
     {
         $team = $this->team();
 
         Gate::authorize('manage', [AppointmentType::class, $team]);
 
-        $rows = Arr::map($this->dates, fn (mixed $typeId, string $date): array => ['date' => $date, 'appointment_type_id' => $typeId]);
+        $rows = collect($this->dates)
+            ->flatMap(fn (mixed $typeIds, string $date): array => array_map(
+                fn (mixed $typeId): array => ['date' => $date, 'appointment_type_id' => $typeId],
+                Arr::wrap($typeIds),
+            ))
+            ->all();
 
-        if (Validator::make(['dates' => array_values($rows)], AppointmentTypeDateRules::all($team))->fails()) {
-            $this->addError('dates', __('Some dates can no longer be reserved. Close this panel and try again.'));
+        if (Validator::make(['dates' => $rows], AppointmentTypeDateRules::all($team))->fails()) {
+            $this->addError('dates', __('Some dates can no longer be set. Close this panel and try again.'));
 
             return;
         }
 
-        $newDates = $syncReservedDates->handle($team, array_map(intval(...), $this->dates));
+        $newDates = $syncCalendarDates->handle($team, array_map(
+            fn (array $row): array => [...$row, 'appointment_type_id' => (int) $row['appointment_type_id']],
+            $rows,
+        ));
 
         $conflicts = array_sum(Arr::only($this->conflicts, $newDates));
 
-        Flux::modal('reserved-dates')->close();
+        Flux::modal('calendar-dates')->close();
 
         if ($conflicts > 0) {
             Flux::toast(
                 variant: 'warning',
                 duration: 10000,
-                text: trans_choice('Calendar saved. 1 appointment of another type was kept on the new dates. Reschedule it if needed.|Calendar saved. :count appointments of other types were kept on the new dates. Reschedule them if needed.', $conflicts),
+                text: trans_choice('Calendar saved. 1 appointment with a record was kept on the new exclusive days. Reschedule it if needed.|Calendar saved. :count appointments with a record were kept on the new exclusive days. Reschedule them if needed.', $conflicts),
             );
 
             return;
@@ -85,51 +85,15 @@ new class extends Component
         Flux::toast(variant: 'success', text: __('Calendar saved.'));
     }
 
-    public function confirmRemoveCalendar(int $appointmentTypeId): void
-    {
-        $appointmentType = $this->findAppointmentType($appointmentTypeId);
-
-        Gate::authorize('update', $appointmentType);
-
-        $this->removingId = $appointmentType->id;
-        $this->removingName = $appointmentType->name;
-
-        Flux::modal('remove-calendar')->show();
-    }
-
-    public function removeCalendar(RemoveAppointmentTypeCalendar $removeAppointmentTypeCalendar): void
-    {
-        $appointmentType = $this->findAppointmentType($this->removingId);
-
-        Gate::authorize('update', $appointmentType);
-
-        $removeAppointmentTypeCalendar->handle($appointmentType);
-
-        $this->reset('removingId', 'removingName');
-
-        Flux::modal('remove-calendar')->close();
-
-        Flux::toast(variant: 'success', text: __('Calendar removed.'));
-    }
-
     /**
-     * @return Collection<int, AppointmentType>
-     */
-    #[Computed]
-    public function appointmentTypes(): Collection
-    {
-        return $this->team()->appointmentTypes()->orderBy('name')->get(['id', 'name']);
-    }
-
-    /**
-     * Get the types that have any reserved date, even only past ones, as they can only be scheduled on their dates.
+     * Get the types that only take place on the dates of their calendar.
      *
      * @return Collection<int, AppointmentType>
      */
     #[Computed]
-    public function typesWithCalendar(): Collection
+    public function calendarTypes(): Collection
     {
-        return $this->team()->appointmentTypes()->has('dates')->orderBy('name')->get(['id', 'name']);
+        return $this->team()->appointmentTypes()->usingCalendar()->orderBy('name')->get(['id', 'name', 'requires_record', 'exclusive_day']);
     }
 
     /**
@@ -138,15 +102,15 @@ new class extends Component
     #[Computed]
     public function upcomingDates(): Collection
     {
-        return $this->team()->appointmentTypeDates()
-            ->with('appointmentType:id,name')
+        return $this->team()->calendarDates()
+            ->with('appointmentType:id,name,exclusive_day')
             ->upcoming()
             ->orderBy('date')
             ->get();
     }
 
     /**
-     * Get how many appointments of other types each upcoming date still has, scheduled before it was reserved.
+     * Get how many appointments each exclusive day still has that it would not take, scheduled before it was set.
      *
      * @return array<string, int>
      */
@@ -154,10 +118,11 @@ new class extends Component
     public function conflicts(): array
     {
         return $this->team()->appointments()
-            ->join('appointment_type_dates as reserved', fn (JoinClause $join) => $join
-                ->on('reserved.team_id', '=', 'appointments.team_id')
-                ->on('reserved.date', '=', 'appointments.scheduled_on'))
-            ->whereColumn('reserved.appointment_type_id', '!=', 'appointments.appointment_type_id')
+            ->whereRelation('appointmentType', 'requires_record', true)
+            ->whereExists(AppointmentTypeDate::query()
+                ->whereIn('appointment_type_id', $this->calendarTypes->where('exclusive_day', true)->modelKeys())
+                ->whereColumn('appointment_type_dates.appointment_type_id', '!=', 'appointments.appointment_type_id')
+                ->whereColumn('appointment_type_dates.date', 'appointments.scheduled_on'))
             ->where('scheduled_on', '>=', today()->toDateString())
             ->takingPlace()
             ->groupBy('scheduled_on')
@@ -168,13 +133,21 @@ new class extends Component
     }
 
     /**
-     * Get the upcoming dates grouped under the name of their month.
+     * Get the upcoming dates of every type, grouped by day under the name of their month.
      *
-     * @return SupportCollection<string, Collection<int, AppointmentTypeDate>>
+     * @return SupportCollection<string, SupportCollection<string, Collection<int, AppointmentTypeDate>>>
      */
     public function months(): SupportCollection
     {
-        return $this->upcomingDates->groupBy(fn (AppointmentTypeDate $reserved): string => Str::ucfirst($reserved->date->translatedFormat('F \d\e Y')));
+        return $this->upcomingDates->groupBy([
+            fn (AppointmentTypeDate $date): string => Str::ucfirst($date->date->translatedFormat('F \d\e Y')),
+            fn (AppointmentTypeDate $date): string => $date->date->toDateString(),
+        ]);
+    }
+
+    private function team(): Team
+    {
+        return Auth::user()->currentTeam;
     }
 
     public function render()
@@ -186,22 +159,22 @@ new class extends Component
 <section class="w-full">
     @include('partials.team-settings-heading')
 
-    <x-pages::team-settings.layout :heading="__('Appointment calendar')" :subheading="__('Dates reserved for a single appointment type. No other type can be scheduled on them.')">
-        @if ($this->appointmentTypes->isNotEmpty())
+    <x-pages::team-settings.layout :heading="__('Appointment calendar')" :subheading="__('The dates of the types that only take place on set dates.')">
+        @if ($this->calendarTypes->isNotEmpty())
             <x-slot:actions>
-                <flux:button variant="primary" icon="calendar-days" icon:variant="outline" class="shrink-0" wire:click="editDates" data-test="reserved-dates-edit-button">
+                <flux:button variant="primary" icon="calendar-days" icon:variant="outline" class="shrink-0" wire:click="editDates" data-test="calendar-dates-edit-button">
                     {{ __('Set dates') }}
                 </flux:button>
             </x-slot:actions>
         @endif
 
         <div class="space-y-6">
-            @if ($this->typesWithCalendar->isNotEmpty())
+            @if ($this->calendarTypes->isNotEmpty())
                 <flux:card class="[--flux-card-padding:1rem]">
                     <flux:heading class="mb-2">{{ __('Types with a calendar') }}</flux:heading>
 
                     <div class="divide-y divide-zinc-100 dark:divide-white/10">
-                        @foreach ($this->typesWithCalendar as $appointmentType)
+                        @foreach ($this->calendarTypes as $appointmentType)
                             @php($typeDates = $this->upcomingDates->where('appointment_type_id', $appointmentType->id))
 
                             <div wire:key="calendar-type-{{ $appointmentType->id }}" class="flex items-center gap-3 py-2" data-test="calendar-type-row">
@@ -217,59 +190,61 @@ new class extends Component
                                     @endif
                                 </div>
 
-                                <flux:dropdown position="bottom" align="end">
-                                    <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" icon:variant="outline" :aria-label="__('More actions')" data-test="calendar-type-actions-trigger" />
-                                    <flux:menu>
-                                        <flux:menu.item variant="danger" icon="trash" icon:variant="outline" wire:click="confirmRemoveCalendar({{ $appointmentType->id }})" data-test="calendar-remove-menu-item">
-                                            {{ __('Remove calendar') }}
-                                        </flux:menu.item>
-                                    </flux:menu>
-                                </flux:dropdown>
+                                @if ($appointmentType->exclusive_day)
+                                    <flux:badge size="sm" color="amber">{{ __('Exclusive day') }}</flux:badge>
+                                @endif
                             </div>
                         @endforeach
                     </div>
                 </flux:card>
             @endif
 
-            @forelse ($this->months() as $month => $monthDates)
+            @foreach ($this->months() as $month => $days)
                 <flux:card wire:key="month-{{ $month }}" class="[--flux-card-padding:1rem]" data-test="calendar-month">
                     <flux:heading class="mb-2">{{ $month }}</flux:heading>
 
                     <div class="divide-y divide-zinc-100 dark:divide-white/10">
-                        @foreach ($monthDates as $reserved)
-                            @php($conflicts = $this->conflicts[$reserved->date->toDateString()] ?? 0)
+                        @foreach ($days as $day => $dates)
+                            @php($date = $dates->first()->date)
 
-                            <div wire:key="reserved-{{ $reserved->id }}" class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm" data-test="calendar-date-row">
-                                <span class="w-24 shrink-0 tabular-nums text-zinc-500 dark:text-zinc-400">{{ $reserved->date->format('d/m') }} · {{ App\Enums\Weekday::of($reserved->date)->shortLabel() }}</span>
-                                <span class="grow text-zinc-800 dark:text-white">{{ $reserved->appointmentType->name }}</span>
+                            <div wire:key="day-{{ $day }}" class="flex flex-wrap items-start gap-x-4 gap-y-1 py-2 text-sm" data-test="calendar-date-row">
+                                <span class="w-24 shrink-0 tabular-nums text-zinc-500 dark:text-zinc-400">{{ $date->format('d/m') }} · {{ App\Enums\Weekday::of($date)->shortLabel() }}</span>
 
-                                @if ($conflicts > 0)
-                                    <a href="{{ route('appointments.index', ['date' => $reserved->date->toDateString()]) }}" wire:navigate data-test="calendar-date-conflicts">
-                                        <flux:badge size="sm" color="amber">{{ trans_choice('1 appointment of another type|:count appointments of other types', $conflicts) }}</flux:badge>
+                                <div class="grow space-y-1 text-zinc-800 dark:text-white">
+                                    @foreach ($dates as $typeDate)
+                                        <div wire:key="date-{{ $typeDate->id }}">{{ $typeDate->appointmentType->name }}</div>
+                                    @endforeach
+                                </div>
+
+                                @if ($conflicts = $this->conflicts[$day] ?? 0)
+                                    <a href="{{ route('appointments.index', ['date' => $day]) }}" wire:navigate data-test="calendar-date-conflicts">
+                                        <flux:badge size="sm" color="amber">{{ trans_choice('1 appointment with a record on an exclusive day|:count appointments with a record on an exclusive day', $conflicts) }}</flux:badge>
                                     </a>
                                 @endif
                             </div>
                         @endforeach
                     </div>
                 </flux:card>
-            @empty
-                <flux:card class="[--flux-card-padding:1rem]">
-                    <flux:text class="py-4 text-center text-zinc-500 dark:text-zinc-400">
-                        {{ $this->appointmentTypes->isEmpty() ? __('Register an appointment type before reserving dates.') : __('No dates are reserved yet.') }}
-                    </flux:text>
+            @endforeach
+
+            @if ($this->calendarTypes->isEmpty())
+                <flux:card class="flex flex-col items-center gap-4 py-8 text-center">
+                    <flux:text>{{ __('No type uses a calendar yet. Edit an appointment type and choose ":option" in ":field".', ['option' => __('Calendar dates'), 'field' => __('When it takes place')]) }}</flux:text>
+
+                    <flux:button size="sm" :href="route('team-settings.appointment-types')" wire:navigate data-test="calendar-appointment-types-link">{{ __('Appointment types') }}</flux:button>
                 </flux:card>
-            @endforelse
+            @endif
         </div>
     </x-pages::team-settings.layout>
 
-    <flux:modal name="reserved-dates" flyout variant="floating" class="md:w-lg">
+    <flux:modal name="calendar-dates" flyout variant="floating" class="md:w-lg">
         <form wire:submit="saveDates" class="space-y-6">
             <div>
                 <flux:heading size="lg">{{ __('Set dates') }}</flux:heading>
-                <flux:subheading>{{ __('Choose a type and click its days. Types with a calendar can only be scheduled on their dates.') }}</flux:subheading>
+                <flux:subheading>{{ __('Choose a type and click its days. The types can only be scheduled on their dates.') }}</flux:subheading>
             </div>
 
-            <x-appointment-types.reserved-dates wire:model="dates" :appointment-types="$this->appointmentTypes" />
+            <x-appointment-types.calendar-dates wire:model="dates" :appointment-types="$this->calendarTypes" />
 
             <flux:error name="dates" />
 
@@ -277,26 +252,7 @@ new class extends Component
                 <flux:modal.close>
                     <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
-                <flux:button variant="primary" type="submit" wire:loading.attr="disabled" data-test="reserved-dates-save-button">{{ __('Save') }}</flux:button>
-            </div>
-        </form>
-    </flux:modal>
-
-    <flux:modal name="remove-calendar" focusable class="max-w-lg">
-        <form wire:submit="removeCalendar" class="space-y-6">
-            <div>
-                <flux:heading size="lg">{{ __('Remove calendar') }}</flux:heading>
-                <flux:subheading>
-                    {{ __('Are you sure you want to remove the calendar of :name? All its dates will be released, and it can be scheduled on other days again.', ['name' => $removingName]) }}
-                </flux:subheading>
-            </div>
-            <div class="flex justify-end space-x-2 rtl:space-x-reverse">
-                <flux:modal.close>
-                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                </flux:modal.close>
-                <flux:button variant="danger" type="submit" wire:loading.attr="disabled" data-test="calendar-remove-confirm">
-                    {{ __('Remove calendar') }}
-                </flux:button>
+                <flux:button variant="primary" type="submit" wire:loading.attr="disabled" data-test="calendar-dates-save-button">{{ __('Save') }}</flux:button>
             </div>
         </form>
     </flux:modal>

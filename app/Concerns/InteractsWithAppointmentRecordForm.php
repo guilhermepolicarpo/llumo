@@ -127,7 +127,7 @@ trait InteractsWithAppointmentRecordForm
     #[Computed]
     public function appointmentTypes(): Collection
     {
-        return $this->appointment->team->appointmentTypes()->withReservedDates()->orderBy('name')->get(['id', 'team_id', 'name', 'daily_limit', 'weekdays', 'weekday_times']);
+        return $this->appointment->team->appointmentTypes()->withCalendars()->orderBy('name')->get(['id', 'team_id', 'name', 'requires_record', 'daily_limit', 'weekdays', 'weekday_times', 'uses_calendar', 'exclusive_day']);
     }
 
     /**
@@ -175,8 +175,8 @@ trait InteractsWithAppointmentRecordForm
     /**
      * Get why a follow-up type does not take place on the day, or null when it does.
      *
-     * A reserved date blocks the follow-up, unless it keeps the schedule as it is. A weekday only warns, as the follow-up
-     * can still be scheduled on another one as an exception.
+     * A date the type cannot take blocks the follow-up, unless it keeps the schedule as it is. A weekday only warns, as
+     * the follow-up can still be scheduled on another one as an exception.
      *
      * @param  Closure(): bool  $keepsSchedule
      * @return array{message: string, blocks: bool}|null
@@ -262,8 +262,8 @@ trait InteractsWithAppointmentRecordForm
 
     /**
      * Suggest a date for a removal to be scheduled without one: the first day after the appointment on which the removal
-     * type takes place, or three days after the appointment when the type takes place on any day, moved past the dates
-     * reserved for other types.
+     * type takes place, or three days after the appointment when the type takes place on any day, moved past the
+     * exclusive days of other types that it cannot share.
      */
     protected function suggestRemovalDate(): void
     {
@@ -273,7 +273,7 @@ trait InteractsWithAppointmentRecordForm
 
         $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
 
-        $takesPlaceOnAnyDay = ! $removalType?->hasCalendar() && ! $removalType?->hasWeekdays();
+        $takesPlaceOnAnyDay = ! $removalType?->uses_calendar && ! $removalType?->hasWeekdays();
 
         $removeOn = $this->nextOfferedDayFrom($this->form->removalAppointmentTypeId, $this->appointment->scheduled_on->addDays($takesPlaceOnAnyDay ? 3 : 1));
 

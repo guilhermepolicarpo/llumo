@@ -17,9 +17,6 @@ parameters:
     ignoreErrors:
         -
             identifier: trait.unused
-            path: app/Concerns/FindsTeamAppointmentTypes.php
-        -
-            identifier: trait.unused
             path: app/Concerns/InteractsWithAddressForm.php
         -
             identifier: trait.unused

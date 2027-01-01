@@ -42,9 +42,9 @@ class AppointmentDateAvailable implements DataAwareRule, ValidationRule
     }
 
     /**
-     * Fail when the date, with or without a time, is reserved for another type, or is outside the calendar of the chosen one.
+     * Fail when the date, with or without a time, is outside the calendar of the chosen type, or is an exclusive day it cannot share.
      *
-     * An appointment scheduled before its date was reserved may stay there. Missing or invalid values are left to the
+     * An appointment scheduled before its date became unavailable may stay there. Missing or invalid values are left to the
      * rules of their own fields.
      *
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
@@ -59,7 +59,7 @@ class AppointmentDateAvailable implements DataAwareRule, ValidationRule
         }
 
         $reason = $this->team->appointmentTypes()
-            ->withReservedDates()
+            ->withCalendars()
             ->find((int) $appointmentTypeId)
             ?->blockedReasonOn($day);
 

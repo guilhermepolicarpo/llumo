@@ -27,6 +27,8 @@ use Illuminate\Support\Facades\Date;
  * @property int|null $daily_limit
  * @property SupportCollection<int, Weekday>|null $weekdays
  * @property array<int, string>|null $weekday_times
+ * @property bool $uses_calendar
+ * @property bool $exclusive_day
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -41,6 +43,8 @@ use Illuminate\Support\Facades\Date;
     'daily_limit',
     'weekdays',
     'weekday_times',
+    'uses_calendar',
+    'exclusive_day',
 ])]
 class AppointmentType extends Model
 {
@@ -68,7 +72,7 @@ class AppointmentType extends Model
     }
 
     /**
-     * Get the dates reserved for this type.
+     * Get the dates of this type's calendar, which only count while it uses one.
      *
      * @return HasMany<AppointmentTypeDate, $this>
      */
@@ -78,55 +82,89 @@ class AppointmentType extends Model
     }
 
     /**
-     * Scope the query to load what tells on which dates the types can be scheduled, so checking many dates of many types
-     * reads the team's reserved dates only once.
+     * Scope the query to the types that only take place on the dates of their calendar.
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
-    protected function withReservedDates(Builder $query): void
+    protected function usingCalendar(Builder $query): void
     {
-        $query->with('team.appointmentTypeDates');
+        $query->where('uses_calendar', true);
     }
 
     /**
-     * Determine whether this type has a calendar: dates of its own, past or future, outside which it cannot be scheduled.
+     * Scope the query to load what tells on which dates the types can be scheduled, so checking many dates of many types
+     * does not query again.
+     *
+     * @param  Builder<self>  $query
      */
-    public function hasCalendar(): bool
+    #[Scope]
+    protected function withCalendars(Builder $query): void
     {
-        return in_array($this->id, $this->team->reservedTypeIdsByDate(), true);
+        $query->with(['dates', 'team.exclusiveAppointmentTypes.dates']);
     }
 
     /**
      * Get why an appointment of this type cannot be scheduled on the given date, or null when it can.
      *
-     * A type with a calendar only takes its own dates, and no other type takes them.
+     * A type with a calendar only takes its own dates, and a type with a record does not take the exclusive days of others.
      */
     public function blockedReasonOn(CarbonInterface $date): ?string
     {
-        if (! $this->isBlockedOn($date)) {
-            return null;
-        }
-
-        if ($this->hasCalendar()) {
+        if ($this->isOutsideCalendarOn($date)) {
             return $this->upcomingDates(1) === []
                 ? __(':type can only be scheduled on the dates of its calendar, which has no upcoming dates.', ['type' => $this->name])
                 : __(':type can only be scheduled on the dates of its calendar.', ['type' => $this->name]);
         }
 
-        $reservedFor = $this->team->appointmentTypes()->whereKey($this->team->reservedTypeIdsByDate()[$date->toDateString()])->value('name');
+        $exclusiveType = $this->exclusiveTypeOn($date);
 
-        return __('This date is reserved for :type.', ['type' => $reservedFor]);
+        if ($exclusiveType === null) {
+            return null;
+        }
+
+        return __('This date is exclusive to :type.', ['type' => $exclusiveType->name]);
     }
 
     /**
-     * Determine whether the date is reserved for another type or, for a type with a calendar, is outside it.
+     * Determine whether the two types cannot take place on the same day: one has the day to itself and the other requires
+     * a record. Types without a record can always share the day.
      */
-    private function isBlockedOn(CarbonInterface $date): bool
+    public function clashesWith(self $other): bool
     {
-        $reservedForId = $this->team->reservedTypeIdsByDate()[$date->toDateString()] ?? null;
+        return $this->isNot($other)
+            && (($this->exclusive_day && $other->requires_record) || ($other->exclusive_day && $this->requires_record));
+    }
 
-        return $reservedForId !== $this->id && ($reservedForId !== null || $this->hasCalendar());
+    /**
+     * Get the first upcoming date of this type's calendar that is also in the calendar of a type it clashes with.
+     */
+    public function firstCalendarClash(): ?AppointmentTypeDate
+    {
+        $clashingTypes = $this->team->appointmentTypes()->usingCalendar()->get()->filter($this->clashesWith(...));
+
+        return AppointmentTypeDate::query()
+            ->with('appointmentType')
+            ->upcoming()
+            ->whereIn('appointment_type_id', $clashingTypes->modelKeys())
+            ->whereIn('date', $this->dates()->select('date'))
+            ->orderBy('date')
+            ->first();
+    }
+
+    private function isOutsideCalendarOn(CarbonInterface $date): bool
+    {
+        return $this->uses_calendar && ! in_array($date->toDateString(), $this->calendarDates(), true);
+    }
+
+    /**
+     * Get the other type that has the given date to itself, if that keeps this one from taking place on it.
+     */
+    private function exclusiveTypeOn(CarbonInterface $date): ?self
+    {
+        return $this->team->exclusiveAppointmentTypes->first(
+            fn (self $type): bool => $this->clashesWith($type) && in_array($date->toDateString(), $type->calendarDates(), true),
+        );
     }
 
     /**
@@ -150,16 +188,14 @@ class AppointmentType extends Model
     /**
      * Determine whether appointments of this type take place on the given date.
      *
-     * The calendar of a type prevails over its weekdays. Without one, the type takes place on its weekdays, or on any day
-     * when it has none, except on the dates reserved for other types.
+     * The type takes place on the dates of its calendar, on its weekdays, or on any day when it has neither, except on the
+     * days it cannot share with an exclusive type.
      */
     public function isOfferedOn(CarbonInterface $date): bool
     {
-        if ($this->isBlockedOn($date)) {
-            return false;
-        }
-
-        return $this->hasCalendar() || ! $this->hasWeekdays() || $this->weekdays->contains(Weekday::of($date));
+        return ! $this->isOutsideCalendarOn($date)
+            && $this->exclusiveTypeOn($date) === null
+            && (! $this->hasWeekdays() || $this->weekdays->contains(Weekday::of($date)));
     }
 
     /**
@@ -168,10 +204,13 @@ class AppointmentType extends Model
      */
     public function nextOfferedDayFrom(CarbonInterface $date): CarbonInterface
     {
-        if ($this->hasCalendar()) {
-            $next = $this->calendarDatesFrom($date)[0] ?? null;
+        if ($this->uses_calendar) {
+            $next = array_find(
+                array_map(Date::parse(...), $this->calendarDatesFrom($date)),
+                fn (CarbonInterface $calendarDate): bool => $this->isOfferedOn($calendarDate),
+            );
 
-            return $next === null ? $date : Date::parse($next);
+            return $next ?? $date;
         }
 
         for ($day = 0; $day < 366; $day++) {
@@ -202,10 +241,14 @@ class AppointmentType extends Model
 
     /**
      * Get the abbreviated weekdays on which appointments of this type take place, with their times when set, as in
-     * "Mon 19:15, Wed", or "Any day".
+     * "Mon 19:15, Wed", "Calendar dates" or "Any day".
      */
     public function weekdaysShortLabel(): string
     {
+        if ($this->uses_calendar) {
+            return __('Calendar dates');
+        }
+
         return $this->hasWeekdays()
             ? $this->sortedWeekdays()->map(fn (Weekday $weekday): string => trim($weekday->shortLabel().' '.($this->weekday_times[$weekday->value] ?? '')))->implode(', ')
             : __('Any day');
@@ -246,19 +289,25 @@ class AppointmentType extends Model
     }
 
     /**
-     * Get the dates of this type's calendar from the given day on, in order, as "Y-m-d".
+     * Get the dates of this type's calendar from the given day on, as "Y-m-d".
      *
      * @return list<string>
      */
     private function calendarDatesFrom(CarbonInterface $day): array
     {
-        $dates = array_filter(
-            array_keys($this->team->reservedTypeIdsByDate(), $this->id, true),
-            fn (string $date): bool => $date >= $day->toDateString(),
-        );
-        sort($dates);
+        return array_values(array_filter($this->calendarDates(), fn (string $date): bool => $date >= $day->toDateString()));
+    }
 
-        return $dates;
+    /**
+     * Get the dates of this type's calendar in order, as "Y-m-d", none when it does not use one.
+     *
+     * @return list<string>
+     */
+    private function calendarDates(): array
+    {
+        return once(fn (): array => $this->uses_calendar
+            ? array_values($this->dates->map(fn (AppointmentTypeDate $date): string => $date->date->toDateString())->sort()->all())
+            : []);
     }
 
     /**
@@ -281,6 +330,8 @@ class AppointmentType extends Model
             'daily_limit' => 'integer',
             'weekdays' => AsEnumCollection::of(Weekday::class),
             'weekday_times' => 'array',
+            'uses_calendar' => 'boolean',
+            'exclusive_day' => 'boolean',
         ];
     }
 }

@@ -1,13 +1,13 @@
 <?php
 
 use App\Actions\AppointmentTypes\CreateAppointmentType;
-use App\Actions\AppointmentTypes\DeleteAppointmentType;
 use App\Actions\AppointmentTypes\UpdateAppointmentType;
 use App\Livewire\Forms\AppointmentTypeForm;
-use App\Concerns\FindsTeamAppointmentTypes;
 use App\Models\AppointmentType;
+use App\Models\Team;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -15,8 +15,6 @@ use Livewire\Component;
 
 new class extends Component
 {
-    use FindsTeamAppointmentTypes;
-
     public AppointmentTypeForm $form;
 
     #[Locked]
@@ -98,13 +96,13 @@ new class extends Component
         Flux::modal('delete-appointment-type')->show();
     }
 
-    public function deleteAppointmentType(DeleteAppointmentType $deleteAppointmentType): void
+    public function deleteAppointmentType(): void
     {
         $appointmentType = $this->findAppointmentType($this->deletingId);
 
         Gate::authorize('delete', $appointmentType);
 
-        $deleteAppointmentType->handle($appointmentType);
+        $appointmentType->delete();
 
         $this->reset('deletingId', 'deletingName');
 
@@ -120,6 +118,21 @@ new class extends Component
     public function appointmentTypes(): Collection
     {
         return $this->team()->appointmentTypes()->orderBy('name')->get();
+    }
+
+    /**
+     * Find one of the current team's appointment types, with the team already set for the policy checks.
+     */
+    private function findAppointmentType(?int $appointmentTypeId): AppointmentType
+    {
+        $team = $this->team();
+
+        return $team->appointmentTypes()->findOrFail($appointmentTypeId)->setRelation('team', $team);
+    }
+
+    private function team(): Team
+    {
+        return Auth::user()->currentTeam;
     }
 
     public function render()
@@ -166,6 +179,9 @@ new class extends Component
                                         <span class="text-zinc-800 dark:text-white">{{ $appointmentType->name }}</span>
                                         @if ($appointmentType->requires_record)
                                             <flux:badge size="sm" color="blue">{{ __('With record') }}</flux:badge>
+                                        @endif
+                                        @if ($appointmentType->exclusive_day)
+                                            <flux:badge size="sm" color="amber">{{ __('Exclusive day') }}</flux:badge>
                                         @endif
                                     </div>
                                 </flux:table.cell>

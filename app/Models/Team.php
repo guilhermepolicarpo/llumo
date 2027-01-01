@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as SupportCollection;
@@ -55,7 +56,8 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Collection<int, User> $members
  * @property-read Collection<int, AssistedPerson> $assistedPeople
  * @property-read Collection<int, AppointmentType> $appointmentTypes
- * @property-read Collection<int, AppointmentTypeDate> $appointmentTypeDates
+ * @property-read Collection<int, AppointmentTypeDate> $calendarDates
+ * @property-read Collection<int, AppointmentType> $exclusiveAppointmentTypes
  * @property-read Collection<int, Appointment> $appointments
  * @property-read Collection<int, Mentor> $mentors
  * @property-read Collection<int, FluidicRemedy> $fluidicRemedies
@@ -191,27 +193,23 @@ class Team extends Model
     }
 
     /**
-     * Get all dates this team reserves for a single appointment type.
+     * Get the dates in the calendars of this team's appointment types, apart from the types that stopped using one.
      *
-     * @return HasMany<AppointmentTypeDate, $this>
+     * @return HasManyThrough<AppointmentTypeDate, AppointmentType, $this>
      */
-    public function appointmentTypeDates(): HasMany
+    public function calendarDates(): HasManyThrough
     {
-        return $this->hasMany(AppointmentTypeDate::class);
+        return $this->hasManyThrough(AppointmentTypeDate::class, AppointmentType::class)->where('uses_calendar', true);
     }
 
     /**
-     * Get the id of the type each of the team's reserved dates belongs to, keyed by "Y-m-d".
+     * Get the appointment types whose calendar dates take no other type with a record.
      *
-     * It is read once per instance, so a team that had its dates changed must be loaded again.
-     *
-     * @return array<string, int>
+     * @return HasMany<AppointmentType, $this>
      */
-    public function reservedTypeIdsByDate(): array
+    public function exclusiveAppointmentTypes(): HasMany
     {
-        return once(fn (): array => $this->appointmentTypeDates
-            ->mapWithKeys(fn (AppointmentTypeDate $reserved): array => [$reserved->date->toDateString() => $reserved->appointment_type_id])
-            ->all());
+        return $this->appointmentTypes()->usingCalendar()->where('exclusive_day', true);
     }
 
     /**

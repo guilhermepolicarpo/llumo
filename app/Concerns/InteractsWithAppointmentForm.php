@@ -34,7 +34,7 @@ trait InteractsWithAppointmentForm
     #[Computed]
     public function appointmentTypes(): Collection
     {
-        return Auth::user()->currentTeam->appointmentTypes()->withReservedDates()->orderBy('name')->get(['id', 'team_id', 'name', 'daily_limit', 'weekdays']);
+        return Auth::user()->currentTeam->appointmentTypes()->withCalendars()->orderBy('name')->get(['id', 'team_id', 'name', 'requires_record', 'daily_limit', 'weekdays', 'uses_calendar', 'exclusive_day']);
     }
 
     /**
@@ -87,7 +87,7 @@ trait InteractsWithAppointmentForm
     public function weekdayRestrictedAppointmentTypes(): array
     {
         return $this->appointmentTypes
-            ->filter(fn (AppointmentType $appointmentType): bool => $appointmentType->hasWeekdays() && ! $appointmentType->hasCalendar())
+            ->filter(fn (AppointmentType $appointmentType): bool => $appointmentType->hasWeekdays())
             ->mapWithKeys(fn (AppointmentType $appointmentType): array => [(string) $appointmentType->id => [
                 'weekdays' => $appointmentType->weekdays->map(fn (Weekday $weekday): int => $weekday->value)->values()->all(),
                 'hint' => __('Only on :weekdays.', ['weekdays' => $appointmentType->weekdaysLabel()]),

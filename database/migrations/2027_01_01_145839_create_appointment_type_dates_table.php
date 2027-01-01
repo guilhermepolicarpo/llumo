@@ -13,12 +13,12 @@ return new class extends Migration
     {
         Schema::create('appointment_type_dates', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('team_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('appointment_type_id')->index()->constrained()->cascadeOnDelete();
+            $table->foreignId('appointment_type_id')->constrained()->cascadeOnDelete();
             $table->date('date');
             $table->timestamps();
 
-            $table->unique(['team_id', 'date']);
+            $table->unique(['appointment_type_id', 'date']);
+            $table->index('date');
         });
     }
 

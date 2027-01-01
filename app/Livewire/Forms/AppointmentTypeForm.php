@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Forms;
 
+use App\Enums\AppointmentTypeSchedule;
 use App\Enums\Weekday;
 use App\Models\AppointmentType;
 use App\Models\Team;
@@ -24,7 +25,17 @@ class AppointmentTypeForm extends Form
     public string $dailyLimit = '';
 
     /**
-     * The weekdays on which appointments of the type take place, none meaning any day.
+     * How the days on which appointments of the type take place are chosen.
+     */
+    public string $schedule = AppointmentTypeSchedule::AnyDay->value;
+
+    /**
+     * Whether no other type with a record takes place on the dates of the type's calendar.
+     */
+    public bool $exclusiveDay = false;
+
+    /**
+     * The weekdays on which appointments of the type take place, when it is scheduled by weekday.
      *
      * @var list<string>
      */
@@ -49,15 +60,22 @@ class AppointmentTypeForm extends Form
         $this->dailyLimit = (string) $appointmentType->daily_limit;
         $this->weekdays = array_values($appointmentType->weekdays?->map(fn (Weekday $weekday): string => (string) $weekday->value)->all() ?? []);
 
+        $this->exclusiveDay = $appointmentType->exclusive_day;
+        $this->schedule = match (true) {
+            $appointmentType->uses_calendar => AppointmentTypeSchedule::Calendar->value,
+            $appointmentType->hasWeekdays() => AppointmentTypeSchedule::Weekdays->value,
+            default => AppointmentTypeSchedule::AnyDay->value,
+        };
+
         $this->weekdayTimes = array_replace($this->weekdayTimes, $appointmentType->weekday_times ?? []);
     }
 
     /**
      * Validate the form for the given team and map it to the attribute shape expected by the create/update actions.
      *
-     * Times are only kept for the chosen weekdays.
+     * Only what the chosen schedule uses is kept: times go with the chosen weekdays, or with any of them for a calendar.
      *
-     * @return array{name: string, requires_record: bool, daily_limit: ?int, weekdays: ?list<int>, weekday_times: ?array<int, string>}
+     * @return array{name: string, requires_record: bool, daily_limit: ?int, weekdays: ?list<int>, weekday_times: ?array<int, string>, uses_calendar: bool, exclusive_day: bool}
      */
     public function validatedAttributes(Team $team, ?AppointmentType $ignore = null): array
     {
@@ -67,13 +85,21 @@ class AppointmentTypeForm extends Form
             'name' => AppointmentTypeRules::name($team, $ignore),
             'requiresRecord' => AppointmentTypeRules::requiresRecord(),
             'dailyLimit' => AppointmentTypeRules::dailyLimit(),
+            'schedule' => AppointmentTypeRules::schedule($ignore),
+            'exclusiveDay' => AppointmentTypeRules::exclusiveDay(),
             ...AppointmentTypeRules::weekdays(),
         ]);
 
-        $weekdays = array_map('intval', $validated['weekdays'] ?? []);
+        $schedule = AppointmentTypeSchedule::from($validated['schedule']);
+
+        $weekdays = $schedule === AppointmentTypeSchedule::Weekdays ? array_map('intval', $validated['weekdays'] ?? []) : [];
         sort($weekdays);
 
-        $weekdayTimes = array_filter(array_intersect_key($validated['weekdayTimes'] ?? [], array_flip($weekdays)), 'filled');
+        $weekdayTimes = array_filter($validated['weekdayTimes'] ?? [], 'filled');
+
+        if ($schedule !== AppointmentTypeSchedule::Calendar) {
+            $weekdayTimes = array_intersect_key($weekdayTimes, array_flip($weekdays));
+        }
 
         return [
             'name' => $validated['name'],
@@ -81,6 +107,8 @@ class AppointmentTypeForm extends Form
             'daily_limit' => (int) $validated['dailyLimit'] ?: null,
             'weekdays' => $weekdays ?: null,
             'weekday_times' => $weekdayTimes ?: null,
+            'uses_calendar' => $schedule === AppointmentTypeSchedule::Calendar,
+            'exclusive_day' => $schedule === AppointmentTypeSchedule::Calendar && $validated['exclusiveDay'],
         ];
     }
 }

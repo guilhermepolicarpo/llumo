@@ -253,6 +253,7 @@ return [
         'birthDate' => 'data de nascimento',
         'postalCode' => 'CEP',
         'dailyLimit' => 'limite diário de agendamentos',
+        'weekdays' => 'dias em que acontece',
         'mentorId' => 'mentor',
         'fluidicRemedyIds' => 'medicamentos',
         'fluidicRemedyIds.*' => 'fluídico',

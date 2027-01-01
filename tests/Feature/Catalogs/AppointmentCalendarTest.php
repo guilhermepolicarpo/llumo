@@ -4,18 +4,17 @@ use App\Enums\TeamRole;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\AppointmentTypeDate;
-use App\Models\Team;
 use Livewire\Livewire;
 
 /**
- * Get the type name each of the team's reserved dates belongs to, keyed by "Y-m-d".
+ * Get the dates in the calendar of the type, as "Y-m-d".
  *
- * @return array<string, string>
+ * @return list<string>
  */
-function reservedDatesOf(Team $team): array
+function calendarOf(AppointmentType $appointmentType): array
 {
-    return $team->appointmentTypeDates()->with('appointmentType')->orderBy('date')->get()
-        ->mapWithKeys(fn (AppointmentTypeDate $reserved): array => [$reserved->date->toDateString() => $reserved->appointmentType->name])
+    return $appointmentType->dates()->orderBy('date')->get()
+        ->map(fn (AppointmentTypeDate $date): string => $date->date->toDateString())
         ->all();
 }
 
@@ -23,102 +22,81 @@ beforeEach(function () {
     $this->travelTo('2027-01-04 10:00:00');
 });
 
-test('admins set the dates of several types at once, keeping the past ones', function () {
+test('admins set the dates of several types at once, sharing days and keeping what is not shown', function () {
     [, $team] = actingAsTeamMember(TeamRole::Admin);
-    $hp = AppointmentType::factory()->for($team)->create(['name' => 'HP']);
-    $rlp = AppointmentType::factory()->for($team)->create(['name' => 'RLP']);
-    AppointmentTypeDate::factory()->for($team)->for($hp)->createMany([['date' => '2026-12-16'], ['date' => '2027-01-06'], ['date' => '2027-01-15'], ['date' => '2027-01-20']]);
+    $hp = AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-12-16', '2027-01-06', '2027-01-15')->create(['name' => 'HP']);
+    $rlp = AppointmentType::factory()->for($team)->withRecord()->withCalendar('2027-01-15')->create(['name' => 'RLP']);
+    $withoutCalendar = AppointmentType::factory()->for($team)->withCalendar('2027-01-20')->create(['uses_calendar' => false]);
 
     Livewire::test('pages::catalogs.appointment-calendar')
         ->call('editDates')
-        ->assertSet('dates', ['2027-01-06' => (string) $hp->id, '2027-01-15' => (string) $hp->id, '2027-01-20' => (string) $hp->id])
-        ->set('dates', ['2027-01-06' => (string) $hp->id, '2027-01-15' => (string) $rlp->id, '2027-01-27' => (string) $rlp->id])
+        ->assertSet('dates', ['2027-01-06' => [(string) $hp->id], '2027-01-15' => [(string) $hp->id, (string) $rlp->id]])
+        ->set('dates', ['2027-01-06' => [(string) $hp->id, (string) $rlp->id], '2027-01-27' => [(string) $rlp->id]])
         ->call('saveDates')
         ->assertHasNoErrors()
         ->assertSee('Janeiro de 2027');
 
-    expect(reservedDatesOf($team))->toBe([
-        '2026-12-16' => 'HP',
-        '2027-01-06' => 'HP',
-        '2027-01-15' => 'RLP',
-        '2027-01-27' => 'RLP',
-    ]);
+    expect(calendarOf($hp))->toBe(['2026-12-16', '2027-01-06'])
+        ->and(calendarOf($rlp))->toBe(['2027-01-06', '2027-01-27'])
+        ->and(calendarOf($withoutCalendar))->toBe(['2027-01-20']);
 });
 
-test('past dates, malformed dates and types of another team are rejected', function (string $date, bool $ownType) {
+test('an exclusive type shares its day only with types without a record', function (bool $requiresRecord, bool $exclusiveRequiresRecord) {
     [, $team] = actingAsTeamMember(TeamRole::Admin);
-    $type = $ownType ? AppointmentType::factory()->for($team)->create() : AppointmentType::factory()->create();
+    $exclusive = AppointmentType::factory()->for($team)->withCalendar()->exclusive()->create(['requires_record' => $exclusiveRequiresRecord]);
+    $other = AppointmentType::factory()->for($team)->withCalendar()->create(['requires_record' => $requiresRecord]);
+
+    $component = Livewire::test('pages::catalogs.appointment-calendar')
+        ->set('dates', ['2027-01-06' => [(string) $other->id, (string) $exclusive->id]])
+        ->call('saveDates');
+
+    $requiresRecord ? $component->assertHasErrors('dates') : $component->assertHasNoErrors();
+
+    expect(calendarOf($exclusive))->toBe($requiresRecord ? [] : ['2027-01-06']);
+})->with([
+    'other type with a record' => [true, true],
+    'other type with a record, exclusive one without' => [true, false],
+    'other type without a record' => [false, true],
+]);
+
+test('past dates, malformed dates and types without a calendar or of another team are rejected', function (string $date, string $type) {
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+    $types = [
+        'calendar' => AppointmentType::factory()->for($team)->withCalendar()->create(),
+        'no calendar' => AppointmentType::factory()->for($team)->create(),
+        'another team' => AppointmentType::factory()->withCalendar()->create(),
+    ];
 
     Livewire::test('pages::catalogs.appointment-calendar')
-        ->set('dates', [$date => (string) $type->id])
+        ->set('dates', [$date => [(string) $types[$type]->id]])
         ->call('saveDates')
         ->assertHasErrors('dates');
 
     expect(AppointmentTypeDate::count())->toBe(0);
 })->with([
-    'past date' => ['2027-01-03', true],
-    'malformed date' => ['06/01/2027', true],
-    'type of another team' => ['2027-01-06', false],
+    'past date' => ['2027-01-03', 'calendar'],
+    'malformed date' => ['06/01/2027', 'calendar'],
+    'type without a calendar' => ['2027-01-06', 'no calendar'],
+    'type of another team' => ['2027-01-06', 'another team'],
 ]);
 
-test('two teams can reserve the same date', function () {
+test('an exclusive day keeps the appointments already scheduled and tells how many of them have a record', function () {
     [, $team] = actingAsTeamMember(TeamRole::Admin);
-    $type = AppointmentType::factory()->for($team)->create(['name' => 'HP']);
-    $otherTeamType = AppointmentType::factory()->create();
-    AppointmentTypeDate::factory()->for($otherTeamType->team)->for($otherTeamType)->create(['date' => '2027-01-06']);
+    $intervention = AppointmentType::factory()->for($team)->withRecord()->withCalendar()->exclusive()->create();
+    $healing = AppointmentType::factory()->for($team)->withRecord()->create();
+    $onDay = fn () => Appointment::factory()->for($team)->state(['scheduled_on' => '2027-01-06']);
+    $onDay()->count(2)->create(['appointment_type_id' => $healing]);
+    $onDay()->canceled()->create(['appointment_type_id' => $healing]);
+    $onDay()->create(['appointment_type_id' => $intervention]);
+    $onDay()->create(['appointment_type_id' => AppointmentType::factory()->for($team)]);
 
     Livewire::test('pages::catalogs.appointment-calendar')
-        ->set('dates', ['2027-01-06' => (string) $type->id])
-        ->call('saveDates')
-        ->assertHasNoErrors();
-
-    expect(reservedDatesOf($team))->toBe(['2027-01-06' => 'HP'])
-        ->and(reservedDatesOf($otherTeamType->team))->toHaveKey('2027-01-06');
-});
-
-test('reserving a date keeps the appointments of other types and tells how many there are', function () {
-    [, $team] = actingAsTeamMember(TeamRole::Admin);
-    $hp = AppointmentType::factory()->for($team)->create();
-    $other = AppointmentType::factory()->for($team)->create();
-    $onDate = fn () => Appointment::factory()->for($team)->state(['scheduled_on' => '2027-01-06']);
-    $onDate()->count(2)->create(['appointment_type_id' => $other]);
-    $onDate()->canceled()->create(['appointment_type_id' => $other]);
-    $onDate()->create(['appointment_type_id' => $hp]);
-
-    Livewire::test('pages::catalogs.appointment-calendar')
-        ->set('dates', ['2027-01-06' => (string) $hp->id])
+        ->set('dates', ['2027-01-06' => [(string) $intervention->id]])
         ->call('saveDates')
         ->assertHasNoErrors()
-        ->assertSee('2 agendamentos de outros tipos');
+        ->assertSee('2 agendamentos com ficha em dia exclusivo');
 
-    expect($team->appointments()->count())->toBe(4);
-});
-
-test('removing the calendar of a type releases all its dates and only its own', function () {
-    [, $team] = actingAsTeamMember(TeamRole::Admin);
-    $hp = AppointmentType::factory()->for($team)->create(['name' => 'HP']);
-    $rlp = AppointmentType::factory()->for($team)->create(['name' => 'RLP']);
-    AppointmentTypeDate::factory()->for($team)->for($hp)->createMany([['date' => '2026-12-16'], ['date' => '2027-01-06']]);
-    AppointmentTypeDate::factory()->for($team)->for($rlp)->create(['date' => '2027-01-15']);
-
-    Livewire::test('pages::catalogs.appointment-calendar')
-        ->call('confirmRemoveCalendar', $hp->id)
-        ->call('removeCalendar');
-
-    expect(reservedDatesOf($team))->toBe(['2027-01-15' => 'RLP']);
-});
-
-test('deleting a type releases its dates', function () {
-    [, $team] = actingAsTeamMember(TeamRole::Admin);
-    $type = AppointmentType::factory()->for($team)->create();
-    AppointmentTypeDate::factory()->for($team)->for($type)->create(['date' => '2027-01-06']);
-
-    Livewire::test('pages::catalogs.appointment-types')
-        ->call('confirmDeleteAppointmentType', $type->id)
-        ->call('deleteAppointmentType');
-
-    $this->assertSoftDeleted($type);
-    expect($team->appointmentTypeDates()->count())->toBe(0);
+    expect($team->appointments()->count())->toBe(5);
 });
 
 test('members who do not manage the center cannot open the calendar settings', function () {

@@ -8,7 +8,6 @@ use App\Enums\Weekday;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
 use App\Models\AppointmentType;
-use App\Models\AppointmentTypeDate;
 use App\Models\AssistedPerson;
 use App\Models\Mentor;
 use App\Models\User;
@@ -216,16 +215,18 @@ test('an appointment on a weekday its type does not take place warns but can sti
     expect($team->appointments()->sole()->scheduled_on->toDateString())->toBe('2026-09-30');
 });
 
-test('a date reserved for a type rejects the others, and the type rejects any other date', function (string $type, string $date, ?string $error) {
+test('the calendar holds its own type and an exclusive day rejects the other types with a record', function (string $type, string $date, ?string $error) {
     $this->travelTo('2026-09-28');
     [, $team] = actingAsTeamMember(TeamRole::Member);
     $types = [
-        'HP' => AppointmentType::factory()->for($team)->onWeekdays(Weekday::Friday)->create(['name' => 'HP']),
-        'Passe' => AppointmentType::factory()->for($team)->create(['name' => 'Passe']),
+        'Intervenção' => AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-09-30')->exclusive()->create(['name' => 'Intervenção']),
+        'HP' => AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-10-02')->create(['name' => 'HP']),
+        'Cura' => AppointmentType::factory()->for($team)->withRecord()->create(['name' => 'Cura']),
+        'Retirada' => AppointmentType::factory()->for($team)->create(['name' => 'Retirada']),
     ];
-    AppointmentTypeDate::factory()->for($team)->for($types['HP'])->create(['date' => '2026-09-30']);
-    $otherTeamType = AppointmentType::factory()->create();
-    AppointmentTypeDate::factory()->for($otherTeamType->team)->for($otherTeamType)->create(['date' => '2026-10-01']);
+    AppointmentType::factory()->withCalendar('2026-10-01')->exclusive()->create();
+    AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-10-01')->exclusive()->trashed()->create();
+    AppointmentType::factory()->for($team)->withCalendar('2026-10-01')->exclusive()->create(['uses_calendar' => false]);
 
     $component = Livewire::test('pages::appointments.create')
         ->set('appointmentTypeId', (string) $types[$type]->id)
@@ -249,17 +250,18 @@ test('a date reserved for a type rejects the others, and the type rejects any ot
 
     expect($team->appointments()->count())->toBe(0);
 })->with([
-    'another type on the reserved date' => ['Passe', '2026-09-30', 'Esta data é reservada para HP.'],
-    'another type on a date only another team reserves' => ['Passe', '2026-10-01', null],
-    'the type on its date, off its weekdays' => ['HP', '2026-09-30', null],
-    'the type off its calendar' => ['HP', '2026-10-02', 'HP só pode ser agendado nas datas do seu calendário.'],
+    'the exclusive type on its day' => ['Intervenção', '2026-09-30', null],
+    'a type with a record on the exclusive day' => ['Cura', '2026-09-30', 'Esta data é exclusiva para Intervenção.'],
+    'a type without a record on the exclusive day' => ['Retirada', '2026-09-30', null],
+    'a type with a record on a calendar date that is not exclusive' => ['Cura', '2026-10-02', null],
+    'a type outside its calendar' => ['HP', '2026-10-05', 'HP só pode ser agendado nas datas do seu calendário.'],
+    'a day exclusive only to another team, a deleted type or a type without a calendar' => ['Cura', '2026-10-01', null],
 ]);
 
-test('a type whose calendar is over cannot be scheduled until it gets new dates', function () {
+test('a type that uses a calendar cannot be scheduled while it has no upcoming dates', function (array $dates) {
     $this->travelTo('2026-09-28');
     [, $team] = actingAsTeamMember(TeamRole::Member);
-    $type = AppointmentType::factory()->for($team)->create(['name' => 'RLP']);
-    AppointmentTypeDate::factory()->for($team)->for($type)->create(['date' => '2026-06-24']);
+    $type = AppointmentType::factory()->for($team)->withCalendar(...$dates)->create(['name' => 'RLP']);
 
     Livewire::test('pages::appointments.create')
         ->set('appointmentTypeId', (string) $type->id)
@@ -267,15 +269,17 @@ test('a type whose calendar is over cannot be scheduled until it gets new dates'
         ->assertSee('que não tem próximas datas.')
         ->call('createAppointment')
         ->assertHasErrors('scheduledOn');
-});
+})->with([
+    'no dates yet' => [[]],
+    'only past dates' => [['2026-06-24']],
+]);
 
-test('an appointment already on a date later reserved can be edited there but not moved to another reserved one', function () {
+test('an appointment already on a day later made exclusive can be edited there but not moved to another one', function () {
     $this->travelTo('2026-09-28');
     [, $team] = actingAsTeamMember(TeamRole::Member);
-    $reservedType = AppointmentType::factory()->for($team)->create();
-    AppointmentTypeDate::factory()->for($team)->for($reservedType)->createMany([['date' => '2026-09-30'], ['date' => '2026-10-07']]);
+    AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-09-30', '2026-10-07')->exclusive()->create();
     $appointment = Appointment::factory()->for($team)->create([
-        'appointment_type_id' => AppointmentType::factory()->for($team),
+        'appointment_type_id' => AppointmentType::factory()->for($team)->withRecord(),
         'assisted_person_id' => AssistedPerson::factory()->for($team),
         'scheduled_on' => '2026-09-30',
     ]);

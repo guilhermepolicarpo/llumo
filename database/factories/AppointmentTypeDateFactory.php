@@ -19,8 +19,7 @@ class AppointmentTypeDateFactory extends Factory
     public function definition(): array
     {
         return [
-            'appointment_type_id' => AppointmentType::factory(),
-            'team_id' => fn (array $attributes) => AppointmentType::query()->whereKey($attributes['appointment_type_id'])->value('team_id'),
+            'appointment_type_id' => AppointmentType::factory()->withCalendar(),
             'date' => fake()->unique()->dateTimeBetween('+1 day', '+6 months')->format('Y-m-d'),
         ];
     }
