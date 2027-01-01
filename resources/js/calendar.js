@@ -42,7 +42,7 @@ export function addDays(iso, days) {
 }
 
 /** Moves a day by whole months, holding it at the last day of a shorter month. @param {string} iso @param {number} months */
-function addMonths(iso, months) {
+export function addMonths(iso, months) {
     const date = toDate(iso);
     const target = new Date(date.getFullYear(), date.getMonth() + months, 1);
     const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
@@ -108,6 +108,40 @@ function lastDayOf(month) {
     return addDays(addMonths(`${month}-01`, 1), -1);
 }
 
+/** The narrow weekday names from Sunday on, taken from a week that starts on a Sunday. @param {ReturnType<typeof makeFormatter>} format */
+export function narrowWeekdays(format) {
+    return Array.from({ length: 7 }, (_, index) => format(addDays('2023-01-01', index), { weekday: 'narrow' }));
+}
+
+/** The abbreviated weekday of a day, such as "Sex". @param {ReturnType<typeof makeFormatter>} format @param {string} iso */
+export function shortWeekday(format, iso) {
+    return capitalize(format(iso, { weekday: 'short' }).replace(/\.$/, ''));
+}
+
+/** The days of the weeks of a month, from the Sunday before its first day to the Saturday after its last. @param {string} month 'Y-m' */
+export function daysOfWeeksIn(month) {
+    const first = `${month}-01`;
+    const offset = toDate(first).getDay();
+    const start = addDays(first, -offset);
+    const length = Math.ceil((offset + toDate(lastDayOf(month)).getDate()) / 7) * 7;
+
+    return Array.from({ length }, (_, index) => addDays(start, index));
+}
+
+/** Where the arrow and page keys lead from a day, or null for any other key. @param {string} key @param {string} iso */
+export function dayReachedBy(key, iso) {
+    const moves = {
+        ArrowLeft: () => addDays(iso, -1),
+        ArrowRight: () => addDays(iso, 1),
+        ArrowUp: () => addDays(iso, -7),
+        ArrowDown: () => addDays(iso, 7),
+        PageUp: () => addMonths(iso, -1),
+        PageDown: () => addMonths(iso, 1),
+    };
+
+    return moves[key]?.() ?? null;
+}
+
 export default function registerCalendar(Alpine) {
     Alpine.data('calendar', ({ today, locale, markers = null, min = null, max = null, timeList = false, interval = 15 }) => {
         const format = makeFormatter(locale);
@@ -121,8 +155,7 @@ export default function registerCalendar(Alpine) {
             /** Whether the popover is open, so the weeks are only drawn while they can be seen. */
             open: false,
 
-            /** The narrow weekday names from Sunday on, taken from a week that starts on a Sunday. */
-            weekdays: Array.from({ length: 7 }, (_, index) => format(addDays('2023-01-01', index), { weekday: 'narrow' })),
+            weekdays: narrowWeekdays(format),
 
             /** The day the keyboard focus is on, which also sets the month shown. */
             focused: today,
@@ -162,25 +195,17 @@ export default function registerCalendar(Alpine) {
 
             /** The weeks of the month shown, from the Sunday before its first day to the Saturday after its last. */
             get days() {
-                const first = `${this.month}-01`;
-                const offset = toDate(first).getDay();
-                const start = addDays(first, -offset);
-                const length = Math.ceil((offset + toDate(lastDayOf(this.month)).getDate()) / 7) * 7;
                 const marked = new Set(this.marked[this.month]);
 
-                return Array.from({ length }, (_, index) => {
-                    const iso = addDays(start, index);
-
-                    return {
-                        iso,
-                        number: Number(iso.slice(8)),
-                        label: format(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-                        inMonth: iso.startsWith(this.month),
-                        isToday: iso === today,
-                        disabled: isOutOfRange(iso, min, max),
-                        marked: markers ? marked.has(iso) : iso === today,
-                    };
-                });
+                return daysOfWeeksIn(this.month).map((iso) => ({
+                    iso,
+                    number: Number(iso.slice(8)),
+                    label: format(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+                    inMonth: iso.startsWith(this.month),
+                    isToday: iso === today,
+                    disabled: isOutOfRange(iso, min, max),
+                    marked: markers ? marked.has(iso) : iso === today,
+                }));
             },
 
             /** @param {string} iso */
@@ -258,21 +283,14 @@ export default function registerCalendar(Alpine) {
 
             /** @param {KeyboardEvent} event */
             navigate(event) {
-                const moves = {
-                    ArrowLeft: () => addDays(this.focused, -1),
-                    ArrowRight: () => addDays(this.focused, 1),
-                    ArrowUp: () => addDays(this.focused, -7),
-                    ArrowDown: () => addDays(this.focused, 7),
-                    PageUp: () => addMonths(this.focused, -1),
-                    PageDown: () => addMonths(this.focused, 1),
-                };
+                const day = dayReachedBy(event.key, this.focused);
 
-                if (! moves[event.key]) {
+                if (! day) {
                     return;
                 }
 
                 event.preventDefault();
-                this.focused = moves[event.key]();
+                this.focused = day;
                 this.focusDay();
             },
 

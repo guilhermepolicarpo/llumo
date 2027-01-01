@@ -76,6 +76,7 @@ new class extends Component
             :appointment-types="$this->appointmentTypes"
             :weekday-restricted-types="$this->weekdayRestrictedAppointmentTypes"
             :day-occupancy="$this->scheduledDayOccupancy"
+            :day-block="$this->scheduledDayBlock"
             :modes="$this->modes"
             :selected-assisted-person="$this->selectedAssistedPerson"
             :assisted-person-search="$assistedPersonSearch"

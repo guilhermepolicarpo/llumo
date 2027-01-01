@@ -96,6 +96,23 @@ class Appointment extends Model
     }
 
     /**
+     * Scope the query to the appointments with a record on the exclusive day of another of the team's types, scheduled
+     * before the day was set. It is AppointmentType::clashesWith() as a query.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function onExclusiveDayOfAnotherType(Builder $query, Team $team): void
+    {
+        $query
+            ->whereRelation('appointmentType', 'requires_record', true)
+            ->whereExists(AppointmentTypeDate::query()
+                ->whereIn('appointment_type_id', $team->exclusiveAppointmentTypes()->select('id'))
+                ->whereColumn('appointment_type_dates.appointment_type_id', '!=', 'appointments.appointment_type_id')
+                ->whereColumn('appointment_type_dates.date', 'appointments.scheduled_on'));
+    }
+
+    /**
      * Get the type of this appointment, including deleted types.
      *
      * @return BelongsTo<AppointmentType, $this>
@@ -417,6 +434,26 @@ class Appointment extends Model
         $query->where(fn (Builder $query) => $query
             ->where('scheduled_on', '<', today()->toDateString())
             ->orWhereNotIn('status', AppointmentStatus::open()));
+    }
+
+    /**
+     * Determine whether the appointment already is of the given type on the given day.
+     */
+    public function isScheduledAs(CarbonInterface $day, int $appointmentTypeId): bool
+    {
+        return $this->appointment_type_id === $appointmentTypeId && $this->scheduled_on->isSameDay($day);
+    }
+
+    /**
+     * Get the appointment of the given type the assisted person already has on the day, apart from the given follow-up,
+     * which becomes the follow-up of this appointment instead of a second one being scheduled.
+     */
+    public function existingFollowUpOn(CarbonInterface $day, int $appointmentTypeId, ?self $followUp): ?self
+    {
+        return self::query()
+            ->where('team_id', $this->team_id)
+            ->sameDayAs($this->assisted_person_id, $appointmentTypeId, $day, $followUp?->id)
+            ->first(['id']);
     }
 
     /**

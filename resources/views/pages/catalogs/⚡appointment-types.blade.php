@@ -69,8 +69,10 @@ new class extends Component
 
         $attributes = $this->form->validatedAttributes($team, $appointmentType);
 
+        $droppedDates = 0;
+
         if ($appointmentType !== null) {
-            $updateAppointmentType->handle($appointmentType, $attributes);
+            $droppedDates = $updateAppointmentType->handle($appointmentType, $attributes);
             $message = __('Appointment type updated.');
         } else {
             $createAppointmentType->handle($team, $attributes);
@@ -80,6 +82,16 @@ new class extends Component
         $this->closeAppointmentType();
 
         Flux::modal('appointment-type')->close();
+
+        if ($droppedDates > 0) {
+            Flux::toast(
+                variant: 'warning',
+                duration: 10000,
+                text: trans_choice('Appointment type updated. 1 date it had was dropped from its calendar, as it now belongs to another type.|Appointment type updated. :count dates it had were dropped from its calendar, as they now belong to other types.', $droppedDates),
+            );
+
+            return;
+        }
 
         Flux::toast(variant: 'success', text: $message);
     }
@@ -179,6 +191,9 @@ new class extends Component
                                         <span class="text-zinc-800 dark:text-white">{{ $appointmentType->name }}</span>
                                         @if ($appointmentType->requires_record)
                                             <flux:badge size="sm" color="blue">{{ __('With record') }}</flux:badge>
+                                        @endif
+                                        @if ($appointmentType->exclusive_day)
+                                            <flux:badge size="sm" color="amber">{{ __('Exclusive day') }}</flux:badge>
                                         @endif
                                     </div>
                                 </flux:table.cell>

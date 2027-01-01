@@ -68,12 +68,9 @@ new class extends Component
         $this->redirectToAppointmentsList();
     }
 
-    /**
-     * The appointment being edited does not take a place on its own date.
-     */
-    protected function occupancyExceptAppointmentId(): ?int
+    protected function editedAppointment(): Appointment
     {
-        return $this->appointment->id;
+        return $this->appointment;
     }
 
     public function render()
@@ -92,6 +89,7 @@ new class extends Component
             :appointment-types="$this->appointmentTypes"
             :weekday-restricted-types="$this->weekdayRestrictedAppointmentTypes"
             :day-occupancy="$this->scheduledDayOccupancy"
+            :day-block="$this->scheduledDayBlock"
             :modes="$this->modes"
             :selected-assisted-person="$this->selectedAssistedPerson"
             :assisted-person-search="$assistedPersonSearch"

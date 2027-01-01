@@ -68,6 +68,28 @@ class AppointmentTypeFactory extends Factory
     }
 
     /**
+     * Indicate that appointments of this type only take place on the dates of its calendar, such as the given ones.
+     */
+    public function withCalendar(string ...$dates): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'uses_calendar' => true,
+        ])->afterCreating(function (AppointmentType $appointmentType) use ($dates): void {
+            $appointmentType->dates()->createMany(array_map(fn (string $date): array => ['date' => $date], $dates));
+        });
+    }
+
+    /**
+     * Indicate that no other type with a record takes place on the dates of this one.
+     */
+    public function exclusive(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'exclusive_day' => true,
+        ]);
+    }
+
+    /**
      * Indicate that the appointment type has been deleted.
      */
     public function trashed(): static

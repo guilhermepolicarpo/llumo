@@ -5,6 +5,7 @@ namespace App\Rules;
 use App\Enums\AppointmentMode;
 use App\Models\Appointment;
 use App\Models\Team;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
@@ -22,7 +23,11 @@ class AppointmentRules
             'mode' => static::mode(),
             'reason' => static::reason(),
             'assistedPersonId' => static::assistedPersonId($team),
-            'scheduledOn' => [...static::scheduledOn(), new UniqueAppointmentOfDay($team, $appointment?->id)],
+            'scheduledOn' => [
+                ...static::scheduledOn(),
+                new UniqueAppointmentOfDay($team, $appointment?->id),
+                new AppointmentDateAvailable($team, 'appointmentTypeId', fn (CarbonInterface $day, int $appointmentTypeId): bool => $appointment?->isScheduledAs($day, $appointmentTypeId) ?? false),
+            ],
             'notes' => static::notes(),
         ];
     }

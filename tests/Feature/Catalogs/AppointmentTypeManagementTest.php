@@ -3,6 +3,7 @@
 use App\Enums\TeamRole;
 use App\Enums\Weekday;
 use App\Models\AppointmentType;
+use App\Models\AppointmentTypeDate;
 use App\Models\User;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -74,6 +75,7 @@ test('admins can restrict an appointment type to the weekdays it takes place', f
 
     $component = Livewire::test('pages::catalogs.appointment-types')
         ->set('form.name', 'Tratamento de cura')
+        ->set('form.schedule', 'weekdays')
         ->set('form.weekdays', ['3', '1'])
         ->call('saveAppointmentType')
         ->assertHasNoErrors()
@@ -85,11 +87,15 @@ test('admins can restrict an appointment type to the weekdays it takes place', f
 
     $component
         ->call('editAppointmentType', $appointmentType->id)
+        ->assertSet('form.schedule', 'weekdays')
         ->assertSet('form.weekdays', ['1', '3'])
         ->set('form.weekdays', ['8'])
         ->call('saveAppointmentType')
         ->assertHasErrors('form.weekdays.0')
         ->set('form.weekdays', [])
+        ->call('saveAppointmentType')
+        ->assertHasErrors('form.weekdays')
+        ->set('form.schedule', 'any_day')
         ->call('saveAppointmentType')
         ->assertHasNoErrors()
         ->assertSee('Qualquer dia');
@@ -102,6 +108,7 @@ test('admins set the time the assisted person must be at the center on each week
 
     $component = Livewire::test('pages::catalogs.appointment-types')
         ->set('form.name', 'Retirada de infiltração')
+        ->set('form.schedule', 'weekdays')
         ->set('form.weekdays', ['3', '5'])
         ->set('form.weekdayTimes.3', '18:30')
         ->set('form.weekdayTimes.5', '18:00')
@@ -126,6 +133,87 @@ test('admins set the time the assisted person must be at the center on each week
         ->assertSee('Qua 18:30, Sex');
 
     expect($appointmentType->fresh()->weekday_times)->toBe([3 => '18:30']);
+});
+
+test('admins make a type follow a calendar with the day to itself, which another schedule drops while keeping its dates', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+
+    $component = Livewire::test('pages::catalogs.appointment-types')
+        ->set('form.name', 'Intervenção Espiritual')
+        ->set('form.schedule', 'calendar')
+        ->set('form.exclusiveDay', true)
+        ->set('form.weekdays', ['1'])
+        ->set('form.weekdayTimes.3', '19:00')
+        ->call('saveAppointmentType')
+        ->assertHasNoErrors()
+        ->assertSee(['Datas do calendário', 'Dia exclusivo']);
+
+    $appointmentType = $team->appointmentTypes()->sole();
+    $appointmentType->dates()->create(['date' => today()->addWeek()->toDateString()]);
+
+    expect($appointmentType)
+        ->uses_calendar->toBeTrue()
+        ->exclusive_day->toBeTrue()
+        ->weekdays->toBeNull()
+        ->weekday_times->toBe([3 => '19:00']);
+
+    $component
+        ->call('editAppointmentType', $appointmentType->id)
+        ->assertSet('form.schedule', 'calendar')
+        ->assertSet('form.exclusiveDay', true)
+        ->set('form.schedule', 'any_day')
+        ->call('saveAppointmentType')
+        ->assertHasNoErrors();
+
+    expect($appointmentType->fresh())
+        ->uses_calendar->toBeFalse()
+        ->exclusive_day->toBeFalse()
+        ->weekday_times->toBeNull()
+        ->and($appointmentType->dates()->count())->toBe(1);
+});
+
+test('a type cannot be changed into one that clashes with another on a shared upcoming date', function (array $type, array $other, array $changes, bool $clashes) {
+    $this->travelTo('2027-01-04');
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+    $appointmentType = AppointmentType::factory()->for($team)->withCalendar('2027-01-06')->create($type);
+    AppointmentType::factory()->for($team)->withCalendar('2026-12-30', '2027-01-06')->create(['name' => 'HP', ...$other]);
+
+    $component = Livewire::test('pages::catalogs.appointment-types')
+        ->call('editAppointmentType', $appointmentType->id)
+        ->set($changes)
+        ->call('saveAppointmentType');
+
+    $clashes
+        ? $component->assertHasErrors('form.schedule')->assertSee('HP também acontece em 06/01/2027')
+        : $component->assertHasNoErrors();
+})->with([
+    'made exclusive beside a type with a record' => [[], ['requires_record' => true], ['form.exclusiveDay' => true], true],
+    'made exclusive beside a type without a record' => [[], [], ['form.exclusiveDay' => true], false],
+    'given a record beside an exclusive type' => [[], ['exclusive_day' => true], ['form.requiresRecord' => true], true],
+    'put back on its calendar beside an exclusive type' => [['uses_calendar' => false, 'requires_record' => true], ['exclusive_day' => true], ['form.schedule' => 'calendar'], false],
+    'beside a type that stopped using its calendar' => [[], ['requires_record' => true, 'uses_calendar' => false], ['form.exclusiveDay' => true], false],
+]);
+
+test('a type that goes back to its calendar loses only the dates since given to a type it clashes with', function () {
+    $this->travelTo('2027-01-04');
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+    $intervention = AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-12-30', '2027-01-06', '2027-01-13')->create(['uses_calendar' => false]);
+    $hp = AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-12-30', '2027-01-06')->create();
+    $removal = AppointmentType::factory()->for($team)->withCalendar('2027-01-13')->create();
+
+    Livewire::test('pages::catalogs.appointment-types')
+        ->call('editAppointmentType', $intervention->id)
+        ->set('form.schedule', 'calendar')
+        ->set('form.exclusiveDay', true)
+        ->call('saveAppointmentType')
+        ->assertHasNoErrors()
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => str_contains($params['slots']['text'], '1 data guardada foi retirada'));
+
+    $datesOf = fn (AppointmentType $type): array => $type->dates()->orderBy('date')->get()->map(fn (AppointmentTypeDate $date): string => $date->date->toDateString())->all();
+
+    expect($datesOf($intervention))->toBe(['2026-12-30', '2027-01-13'])
+        ->and($datesOf($hp))->toBe(['2026-12-30', '2027-01-06'])
+        ->and($datesOf($removal))->toBe(['2027-01-13']);
 });
 
 test('members cannot open the appointment types', function () {

@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as SupportCollection;
@@ -55,6 +56,8 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Collection<int, User> $members
  * @property-read Collection<int, AssistedPerson> $assistedPeople
  * @property-read Collection<int, AppointmentType> $appointmentTypes
+ * @property-read Collection<int, AppointmentTypeDate> $calendarDates
+ * @property-read Collection<int, AppointmentType> $exclusiveAppointmentTypes
  * @property-read Collection<int, Appointment> $appointments
  * @property-read Collection<int, Mentor> $mentors
  * @property-read Collection<int, FluidicRemedy> $fluidicRemedies
@@ -187,6 +190,26 @@ class Team extends Model
     public function appointmentTypes(): HasMany
     {
         return $this->hasMany(AppointmentType::class);
+    }
+
+    /**
+     * Get the dates in the calendars of this team's appointment types, apart from the types that stopped using one.
+     *
+     * @return HasManyThrough<AppointmentTypeDate, AppointmentType, $this>
+     */
+    public function calendarDates(): HasManyThrough
+    {
+        return $this->hasManyThrough(AppointmentTypeDate::class, AppointmentType::class)->where('uses_calendar', true);
+    }
+
+    /**
+     * Get the appointment types whose calendar dates take no other type with a record.
+     *
+     * @return HasMany<AppointmentType, $this>
+     */
+    public function exclusiveAppointmentTypes(): HasMany
+    {
+        return $this->appointmentTypes()->usingCalendar()->where('exclusive_day', true);
     }
 
     /**

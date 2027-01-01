@@ -6,6 +6,7 @@ use App\Actions\Appointments\SaveAppointmentRecordDraft;
 use App\Actions\AppointmentTypes\CreateAppointmentType;
 use App\Actions\Catalogs\CreateCatalogEntry;
 use App\Enums\AppointmentMode;
+use App\Enums\AppointmentTypeSchedule;
 use App\Enums\Catalog;
 use App\Livewire\Forms\AppointmentRecordForm;
 use App\Models\Appointment;
@@ -15,9 +16,11 @@ use App\Models\FluidicRemedy;
 use App\Models\Guidance;
 use App\Models\Mentor;
 use App\Models\PassType;
+use App\Rules\AppointmentRecordRules;
 use App\Rules\AppointmentTypeRules;
 use App\Rules\CatalogRules;
 use Carbon\CarbonInterface;
+use Closure;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -125,16 +128,16 @@ trait InteractsWithAppointmentRecordForm
     #[Computed]
     public function appointmentTypes(): Collection
     {
-        return $this->appointment->team->appointmentTypes()->orderBy('name')->get(['id', 'team_id', 'name', 'daily_limit', 'weekdays', 'weekday_times']);
+        return $this->appointment->team->appointmentTypes()->withExclusiveDays()->orderBy('name')->get();
     }
 
     /**
      * Get how many appointments of the return type the chosen return date already has, and how many places are left.
      *
-     * The return this record already scheduled does not take a place. Also carries the warning shown when the return
-     * type does not take place on that weekday.
+     * The return this record already scheduled does not take a place. Also carries the alert shown when the
+     * return type does not take place on that date.
      *
-     * @return array{count: int, limit: ?int, remaining: ?int, type: string, date: string, warning: ?string}|null
+     * @return array{count: int, limit: ?int, remaining: ?int, type: string, date: string, alert: array{message: string, blocks: bool}|null}|null
      */
     #[Computed]
     public function returnDayOccupancy(): ?array
@@ -148,30 +151,46 @@ trait InteractsWithAppointmentRecordForm
 
         return [
             ...$returnType->occupancyOn($returnOn, $this->appointment->record()->value('return_appointment_id')),
-            'warning' => $returnType->isOfferedOn($returnOn) ? null : $returnType->notOfferedWarning(),
+            'alert' => $this->followUpAlert($returnType, $returnOn, fn (): bool => AppointmentRecordRules::keepsReturnSchedule($this->appointment, $returnOn, $returnType->id)),
         ];
     }
 
     /**
-     * Get the warning shown when the infiltration removal falls on a weekday its type does not take place.
+     * Get the alert shown when the type of the infiltration removal does not take place on its date.
      *
-     * It only warns: the removal can still be scheduled on another day as an exception.
+     * @return array{message: string, blocks: bool}|null
      */
     #[Computed]
-    public function removalDayWarning(): ?string
+    public function removalDayAlert(): ?array
     {
-        if (! $this->form->schedulesRemoval()) {
-            return null;
-        }
-
         $removeOn = $this->followUpDay($this->form->infiltrationRemoveAt);
         $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
 
-        if ($removeOn === null || $removalType === null || $removalType->isOfferedOn($removeOn)) {
+        if (! $this->form->schedulesRemoval() || $removeOn === null || $removalType === null) {
             return null;
         }
 
-        return $removalType->notOfferedWarning();
+        return $this->followUpAlert($removalType, $removeOn, fn (): bool => AppointmentRecordRules::keepsRemovalSchedule($this->appointment, $removeOn, $removalType->id));
+    }
+
+    /**
+     * Get why a follow-up type does not take place on the day, or null when it does.
+     *
+     * A date the type cannot take blocks the follow-up, unless it keeps the schedule as it is. A weekday only warns, as
+     * the follow-up can still be scheduled on another one as an exception.
+     *
+     * @param  Closure(): bool  $keepsSchedule
+     * @return array{message: string, blocks: bool}|null
+     */
+    private function followUpAlert(AppointmentType $appointmentType, CarbonInterface $day, Closure $keepsSchedule): ?array
+    {
+        $blockedReason = $appointmentType->blockedReasonOn($day);
+
+        return match (true) {
+            $blockedReason !== null => ['message' => $blockedReason, 'blocks' => ! $keepsSchedule()],
+            ! $appointmentType->isOfferedOn($day) => ['message' => $appointmentType->notOfferedWarning(), 'blocks' => false],
+            default => null,
+        };
     }
 
     /**
@@ -244,7 +263,8 @@ trait InteractsWithAppointmentRecordForm
 
     /**
      * Suggest a date for a removal to be scheduled without one: the first day after the appointment on which the removal
-     * type takes place, or three days after the appointment when the type takes place on any day.
+     * type takes place, or three days after the appointment when the type takes place on any day, moved past the
+     * exclusive days of other types that it cannot share.
      */
     protected function suggestRemovalDate(): void
     {
@@ -254,9 +274,9 @@ trait InteractsWithAppointmentRecordForm
 
         $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
 
-        $removeOn = $removalType?->hasWeekdays()
-            ? $removalType->nextOfferedDayFrom($this->appointment->scheduled_on->addDay())
-            : $this->appointment->scheduled_on->addDays(3);
+        $takesPlaceOnAnyDay = $removalType === null || $removalType->schedule() === AppointmentTypeSchedule::AnyDay;
+
+        $removeOn = $this->nextOfferedDayFrom($this->form->removalAppointmentTypeId, $this->appointment->scheduled_on->addDays($takesPlaceOnAnyDay ? 3 : 1));
 
         $this->form->infiltrationRemoveAt = AppointmentRecordForm::joinFollowUp($removeOn->toDateString(), $removalType?->startTimeOn($removeOn));
     }

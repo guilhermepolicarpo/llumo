@@ -181,7 +181,12 @@ class DatabaseSeeder extends Seeder
             ->create();
 
         $healingTreatment = AppointmentType::factory()->for($team)->withRecord()->withDailyLimit(20)->onWeekdays(Weekday::Monday, Weekday::Wednesday)->startingAt([Weekday::Monday->value => '19:15', Weekday::Wednesday->value => '19:15'])->create(['name' => 'Tratamento de Cura']);
-        $spiritualIntervention = AppointmentType::factory()->for($team)->withRecord()->withDailyLimit(10)->onWeekdays(Weekday::Wednesday)->create(['name' => 'Intervenção Espiritual']);
+        // The seeded returns and removals end before the fifth week, so no other type with a record falls on these Wednesdays.
+        $interventionDates = array_map(
+            fn (int $weeksAhead): string => today()->next(CarbonInterface::WEDNESDAY)->addWeeks($weeksAhead)->toDateString(),
+            [5, 9, 13, 17, 21],
+        );
+        $spiritualIntervention = AppointmentType::factory()->for($team)->withRecord()->withDailyLimit(10)->withCalendar(...$interventionDates)->exclusive()->create(['name' => 'Intervenção Espiritual']);
         $hydrotherapy = AppointmentType::factory()->for($team)->onWeekdays(Weekday::Thursday)->create(['name' => 'Hidroterapia']);
         $infiltrationRemoval = AppointmentType::factory()->for($team)->onWeekdays(Weekday::Wednesday, Weekday::Friday)->startingAt([Weekday::Wednesday->value => '18:30', Weekday::Friday->value => '18:00'])->create(['name' => 'Retirada de Infiltração']);
         AppointmentType::factory()->for($team)->trashed()->create(['name' => 'Palestra pública']);

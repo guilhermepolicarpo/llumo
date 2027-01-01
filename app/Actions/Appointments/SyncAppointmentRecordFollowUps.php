@@ -41,7 +41,7 @@ class SyncAppointmentRecordFollowUps
             appointment: $appointment,
             user: $user,
             followUp: $record->returnAppointment,
-            scheduledOn: ($record->returnAppointment !== null || $this->returnDayChanged($record)) ? $record->return_at?->startOfDay() : null,
+            scheduledOn: ($record->returnAppointment !== null || $record->returnDayChangesTo($record->return_at)) ? $record->return_at?->startOfDay() : null,
             appointmentTypeId: $attributes['return_appointment_type_id'],
             mode: $appointment->mode,
         );
@@ -75,10 +75,7 @@ class SyncAppointmentRecordFollowUps
             return null;
         }
 
-        $sameDayAppointment = Appointment::query()
-            ->where('team_id', $appointment->team_id)
-            ->sameDayAs($appointment->assisted_person_id, $appointmentTypeId, $scheduledOn, $followUp?->id)
-            ->first(['id']);
+        $sameDayAppointment = $appointment->existingFollowUpOn($scheduledOn, $appointmentTypeId, $followUp);
 
         if ($sameDayAppointment !== null) {
             $this->removeFollowUp($followUp);
@@ -115,16 +112,5 @@ class SyncAppointmentRecordFollowUps
         $followUp->delete();
 
         AppointmentCanceled::dispatch($followUp);
-    }
-
-    /**
-     * Determine whether the record's return falls on another day than the one saved, so changing only its time does
-     * not count.
-     */
-    private function returnDayChanged(AppointmentRecord $record): bool
-    {
-        $savedReturn = $record->getOriginal('return_at');
-
-        return $savedReturn?->toDateString() !== $record->return_at?->toDateString();
     }
 }

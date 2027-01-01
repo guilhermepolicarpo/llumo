@@ -4,6 +4,7 @@ namespace App\Concerns;
 
 use App\Enums\AppointmentMode;
 use App\Enums\Weekday;
+use App\Models\Appointment;
 use App\Models\AppointmentType;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -33,27 +34,48 @@ trait InteractsWithAppointmentForm
     #[Computed]
     public function appointmentTypes(): Collection
     {
-        return Auth::user()->currentTeam->appointmentTypes()->orderBy('name')->get(['id', 'team_id', 'name', 'daily_limit', 'weekdays']);
+        return Auth::user()->currentTeam->appointmentTypes()->withExclusiveDays()->orderBy('name')->get();
     }
 
     /**
      * Get how many appointments of the chosen type the chosen date already has, and how many places are left.
      *
-     * Empty when the type does not take place on that weekday, as the form warns about it instead.
+     * Empty when the type does not take place on that date, as the form warns about it instead.
      *
      * @return array{count: int, limit: ?int, remaining: ?int, type: string, date: string}|null
      */
     #[Computed]
     public function scheduledDayOccupancy(): ?array
     {
-        $appointmentType = $this->appointmentTypes->firstWhere('id', (int) $this->appointmentTypeId);
+        $appointmentType = $this->chosenAppointmentType();
         $scheduledOn = $this->dateFrom($this->scheduledOn);
 
         if ($appointmentType === null || $scheduledOn === null || ! $appointmentType->isOfferedOn($scheduledOn)) {
             return null;
         }
 
-        return $appointmentType->occupancyOn($scheduledOn, $this->occupancyExceptAppointmentId());
+        return $appointmentType->occupancyOn($scheduledOn, $this->editedAppointment()?->id);
+    }
+
+    /**
+     * Get why the chosen type cannot be scheduled on the chosen date, with the next dates of its calendar to pick from.
+     *
+     * It only warns, without keeping the form from being saved, while the appointment being edited stays as it was scheduled.
+     *
+     * @return array{message: string, blocks: bool, dates: list<string>}|null
+     */
+    #[Computed]
+    public function scheduledDayBlock(): ?array
+    {
+        $appointmentType = $this->chosenAppointmentType();
+        $scheduledOn = $this->dateFrom($this->scheduledOn);
+        $message = $scheduledOn === null ? null : $appointmentType?->blockedReasonOn($scheduledOn);
+
+        return $message === null ? null : [
+            'message' => $message,
+            'blocks' => ! $this->editedAppointment()?->isScheduledAs($scheduledOn, $appointmentType->id),
+            'dates' => $appointmentType->upcomingDates(4),
+        ];
     }
 
     /**
@@ -95,10 +117,15 @@ trait InteractsWithAppointmentForm
         $this->resetValidation('appointmentTypeId');
     }
 
+    private function chosenAppointmentType(): ?AppointmentType
+    {
+        return $this->appointmentTypes->firstWhere('id', (int) $this->appointmentTypeId);
+    }
+
     /**
-     * Get the appointment that does not take a place on the chosen date, such as the one being edited.
+     * Get the appointment being edited, which does not take a place on the chosen date and may stay on its own.
      */
-    protected function occupancyExceptAppointmentId(): ?int
+    protected function editedAppointment(): ?Appointment
     {
         return null;
     }

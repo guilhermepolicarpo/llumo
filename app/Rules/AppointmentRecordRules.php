@@ -3,8 +3,11 @@
 namespace App\Rules;
 
 use App\Enums\AppointmentMode;
+use App\Enums\AppointmentStatus;
 use App\Enums\Catalog;
 use App\Models\Appointment;
+use App\Models\AppointmentRecord;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
@@ -33,10 +36,21 @@ class AppointmentRecordRules
             'guidanceDetails.*' => ['nullable', 'string', 'max:100'],
             ...static::passPrescriptions($appointment),
             'infiltrationSite' => ['nullable', 'required_with:infiltrationRemoveAt', 'string', 'max:150'],
-            'infiltrationRemoveAt' => ['nullable', Rule::requiredIf($schedulesRemoval), $followUpDate, $afterAppointment],
+            'infiltrationRemoveAt' => [
+                'nullable',
+                Rule::requiredIf($schedulesRemoval),
+                $followUpDate,
+                $afterAppointment,
+                ...($schedulesRemoval ? [new AppointmentDateAvailable($team, 'removalAppointmentTypeId', fn (CarbonInterface $day, int $typeId): bool => static::keepsRemovalSchedule($appointment, $day, $typeId))] : []),
+            ],
             'scheduleRemoval' => ['boolean'],
             'removalAppointmentTypeId' => [Rule::excludeIf(! $schedulesRemoval), 'required', ...static::appointmentTypeId($appointment)],
-            'returnAt' => ['nullable', $followUpDate, $afterAppointment],
+            'returnAt' => [
+                'nullable',
+                $followUpDate,
+                $afterAppointment,
+                new AppointmentDateAvailable($team, 'returnAppointmentTypeId', fn (CarbonInterface $day, int $typeId): bool => static::keepsReturnSchedule($appointment, $day, $typeId)),
+            ],
             'returnAppointmentTypeId' => ['exclude_without:returnAt', 'required', ...static::appointmentTypeId($appointment)],
             'observations' => ['nullable', 'string', 'max:5000'],
         ];
@@ -62,6 +76,42 @@ class AppointmentRecordRules
             'passPrescriptions.*.dates' => [$givenRemotely, 'array', new RemotePassDates],
             'passPrescriptions.*.dates.*' => [$givenRemotely, 'nullable', 'date_format:Y-m-d', 'after:'.$appointment->scheduled_on->toDateString()],
         ];
+    }
+
+    /**
+     * Determine whether saving the infiltration removal leaves the schedule as it is, as SyncAppointmentRecordFollowUps does.
+     */
+    public static function keepsRemovalSchedule(Appointment $appointment, CarbonInterface $day, int $appointmentTypeId): bool
+    {
+        return self::keepsFollowUp($appointment, $appointment->record?->infiltrationRemovalAppointment, $day, $appointmentTypeId);
+    }
+
+    /**
+     * Determine whether saving the return leaves the schedule as it is, as SyncAppointmentRecordFollowUps does: besides an
+     * unchanged follow-up, a return day already saved without an appointment does not schedule one.
+     */
+    public static function keepsReturnSchedule(Appointment $appointment, CarbonInterface $day, int $appointmentTypeId): bool
+    {
+        $record = $appointment->record ?? new AppointmentRecord;
+
+        if ($record->returnAppointment === null && ! $record->returnDayChangesTo($day)) {
+            return true;
+        }
+
+        return self::keepsFollowUp($appointment, $record->returnAppointment, $day, $appointmentTypeId);
+    }
+
+    /**
+     * Determine whether a follow-up does not take a new place on the day: it already left the schedule, it stays where it
+     * is, or the assisted person already has an appointment of the type on the day.
+     */
+    private static function keepsFollowUp(Appointment $appointment, ?Appointment $followUp, CarbonInterface $day, int $appointmentTypeId): bool
+    {
+        if ($followUp !== null && ($followUp->status !== AppointmentStatus::Scheduled || $followUp->isScheduledAs($day, $appointmentTypeId))) {
+            return true;
+        }
+
+        return $appointment->existingFollowUpOn($day, $appointmentTypeId, $followUp) !== null;
     }
 
     /**

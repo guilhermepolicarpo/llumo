@@ -9,6 +9,7 @@ dataset('team settings pages', [
     'center details' => ['team-settings.profile', []],
     'members' => ['team-settings.members', []],
     'appointment types' => ['team-settings.appointment-types', []],
+    'appointment calendar' => ['team-settings.appointment-calendar', []],
     'mentors' => ['team-settings.catalogs', ['catalog' => 'mentors']],
     'authors' => ['team-settings.library-catalogs', ['libraryCatalog' => 'authors']],
     'loan rules' => ['team-settings.loan-rules', []],

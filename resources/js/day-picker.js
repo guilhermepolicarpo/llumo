@@ -5,13 +5,13 @@
  * The value is a 'Y-m-d' string, or an empty string for every date, bound to Livewire through x-modelable. Today
  * comes from the server, in the application time zone.
  */
-import { addDays, capitalize, makeFormatter } from './calendar';
+import { addDays, capitalize, makeFormatter, shortWeekday } from './calendar';
 
 export default function registerDayPicker(Alpine) {
     Alpine.data('dayPicker', ({ today, locale }) => {
         const format = makeFormatter(locale);
         const weekdayName = (iso) => capitalize(format(iso, { weekday: 'long' }));
-        const weekdayAbbreviation = (iso) => capitalize(format(iso, { weekday: 'short' }).replace(/\.$/, ''));
+        const weekdayAbbreviation = (iso) => shortWeekday(format, iso);
         const dateAbbreviation = (iso) => format(iso, { day: '2-digit', month: 'short', year: 'numeric' }).replace(/\./g, '');
 
         return {
