@@ -55,6 +55,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Collection<int, User> $members
  * @property-read Collection<int, AssistedPerson> $assistedPeople
  * @property-read Collection<int, AppointmentType> $appointmentTypes
+ * @property-read Collection<int, AppointmentTypeDate> $appointmentTypeDates
  * @property-read Collection<int, Appointment> $appointments
  * @property-read Collection<int, Mentor> $mentors
  * @property-read Collection<int, FluidicRemedy> $fluidicRemedies
@@ -187,6 +188,16 @@ class Team extends Model
     public function appointmentTypes(): HasMany
     {
         return $this->hasMany(AppointmentType::class);
+    }
+
+    /**
+     * Get all dates this team reserves for a single appointment type.
+     *
+     * @return HasMany<AppointmentTypeDate, $this>
+     */
+    public function appointmentTypeDates(): HasMany
+    {
+        return $this->hasMany(AppointmentTypeDate::class);
     }
 
     /**

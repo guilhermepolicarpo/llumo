@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\AppointmentTypes\CreateAppointmentType;
+use App\Actions\AppointmentTypes\DeleteAppointmentType;
 use App\Actions\AppointmentTypes\UpdateAppointmentType;
 use App\Livewire\Forms\AppointmentTypeForm;
 use App\Models\AppointmentType;
@@ -96,13 +97,13 @@ new class extends Component
         Flux::modal('delete-appointment-type')->show();
     }
 
-    public function deleteAppointmentType(): void
+    public function deleteAppointmentType(DeleteAppointmentType $deleteAppointmentType): void
     {
         $appointmentType = $this->findAppointmentType($this->deletingId);
 
         Gate::authorize('delete', $appointmentType);
 
-        $appointmentType->delete();
+        $deleteAppointmentType->handle($appointmentType);
 
         $this->reset('deletingId', 'deletingName');
 

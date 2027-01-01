@@ -6,6 +6,8 @@ use App\Enums\Weekday;
 use Carbon\CarbonInterface;
 use Database\Factories\AppointmentTypeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\Date;
 
 /**
  * @property int $id
@@ -29,6 +32,7 @@ use Illuminate\Support\Collection as SupportCollection;
  * @property Carbon|null $deleted_at
  * @property-read Team $team
  * @property-read Collection<int, Appointment> $appointments
+ * @property-read Collection<int, AppointmentTypeDate> $dates
  */
 #[Fillable([
     'team_id',
@@ -64,6 +68,76 @@ class AppointmentType extends Model
     }
 
     /**
+     * Get the dates reserved for this type.
+     *
+     * @return HasMany<AppointmentTypeDate, $this>
+     */
+    public function dates(): HasMany
+    {
+        return $this->hasMany(AppointmentTypeDate::class);
+    }
+
+    /**
+     * Scope the query to load what tells on which dates the types can be scheduled, so checking many dates of many types
+     * reads the team's reserved dates only once.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withReservedDates(Builder $query): void
+    {
+        $query->with('team.appointmentTypeDates.appointmentType:id,name');
+    }
+
+    /**
+     * Determine whether this type has a calendar: dates of its own, past or future, outside which it cannot be scheduled.
+     */
+    public function hasCalendar(): bool
+    {
+        return in_array($this->id, $this->reservations(), true);
+    }
+
+    /**
+     * Get why an appointment of this type cannot be scheduled on the given date, or null when it can.
+     *
+     * A type with a calendar only takes its own dates, and no other type takes them.
+     */
+    public function blockedReasonOn(CarbonInterface $date): ?string
+    {
+        $reservedForId = $this->reservations()[$date->toDateString()] ?? null;
+
+        if ($reservedForId === $this->id) {
+            return null;
+        }
+
+        if ($this->hasCalendar() && $this->upcomingDates(1) === []) {
+            return __(':type can only be scheduled on the dates of its calendar, which has no upcoming dates.', ['type' => $this->name]);
+        }
+
+        if ($this->hasCalendar()) {
+            return __(':type can only be scheduled on the dates of its calendar.', ['type' => $this->name]);
+        }
+
+        if ($reservedForId === null) {
+            return null;
+        }
+
+        $reservedFor = $this->team->appointmentTypeDates->firstWhere('appointment_type_id', $reservedForId)->appointmentType;
+
+        return __('This date is reserved for :type.', ['type' => $reservedFor->name]);
+    }
+
+    /**
+     * Get the next dates of this type's calendar, from today on, as "Y-m-d".
+     *
+     * @return list<string>
+     */
+    public function upcomingDates(int $limit): array
+    {
+        return array_slice($this->calendarDatesFrom(today()), 0, $limit);
+    }
+
+    /**
      * Determine whether appointments of this type only take place on some weekdays.
      */
     public function hasWeekdays(): bool
@@ -72,21 +146,33 @@ class AppointmentType extends Model
     }
 
     /**
-     * Determine whether appointments of this type take place on the given date's weekday.
+     * Determine whether appointments of this type take place on the given date.
      *
-     * A type without weekdays takes place on any day.
+     * The calendar of a type prevails over its weekdays. Without one, the type takes place on its weekdays, or on any day
+     * when it has none, except on the dates reserved for other types.
      */
     public function isOfferedOn(CarbonInterface $date): bool
     {
-        return ! $this->hasWeekdays() || $this->weekdays->contains(Weekday::of($date));
+        if ($this->blockedReasonOn($date) !== null) {
+            return false;
+        }
+
+        return $this->hasCalendar() || ! $this->hasWeekdays() || $this->weekdays->contains(Weekday::of($date));
     }
 
     /**
-     * Get the first date, starting from the given one, on which appointments of this type take place.
+     * Get the first date, starting from the given one, on which appointments of this type take place, or the given one
+     * when there is none within a year.
      */
     public function nextOfferedDayFrom(CarbonInterface $date): CarbonInterface
     {
-        for ($day = 0; $day < 7; $day++) {
+        if ($this->hasCalendar()) {
+            $next = $this->calendarDatesFrom($date)[0] ?? null;
+
+            return $next === null ? $date : Date::parse($next);
+        }
+
+        for ($day = 0; $day < 366; $day++) {
             if ($this->isOfferedOn($date->addDays($day))) {
                 return $date->addDays($day);
             }
@@ -155,6 +241,34 @@ class AppointmentType extends Model
             'type' => $this->name,
             'date' => $day->format('d/m/Y'),
         ];
+    }
+
+    /**
+     * Get the dates of this type's calendar from the given day on, in order, as "Y-m-d".
+     *
+     * @return list<string>
+     */
+    private function calendarDatesFrom(CarbonInterface $day): array
+    {
+        $dates = array_filter(
+            array_keys($this->reservations(), $this->id, true),
+            fn (string $date): bool => $date >= $day->toDateString(),
+        );
+        sort($dates);
+
+        return $dates;
+    }
+
+    /**
+     * Get the id of the type each of the team's reserved dates belongs to, keyed by "Y-m-d".
+     *
+     * @return array<string, int>
+     */
+    private function reservations(): array
+    {
+        return once(fn (): array => $this->team->appointmentTypeDates
+            ->mapWithKeys(fn (AppointmentTypeDate $reserved): array => [$reserved->date->toDateString() => $reserved->appointment_type_id])
+            ->all());
     }
 
     /**

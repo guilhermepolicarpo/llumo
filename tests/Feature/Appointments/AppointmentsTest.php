@@ -8,6 +8,7 @@ use App\Enums\Weekday;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
 use App\Models\AppointmentType;
+use App\Models\AppointmentTypeDate;
 use App\Models\AssistedPerson;
 use App\Models\Mentor;
 use App\Models\User;
@@ -213,6 +214,85 @@ test('an appointment on a weekday its type does not take place warns but can sti
         ->assertHasNoErrors();
 
     expect($team->appointments()->sole()->scheduled_on->toDateString())->toBe('2026-09-30');
+});
+
+test('a date reserved for a type rejects the others, and the type rejects any other date', function (string $type, string $date, ?string $error) {
+    $this->travelTo('2026-09-28');
+    [, $team] = actingAsTeamMember(TeamRole::Member);
+    $types = [
+        'HP' => AppointmentType::factory()->for($team)->onWeekdays(Weekday::Friday)->create(['name' => 'HP']),
+        'Passe' => AppointmentType::factory()->for($team)->create(['name' => 'Passe']),
+    ];
+    AppointmentTypeDate::factory()->for($team)->for($types['HP'])->create(['date' => '2026-09-30']);
+    $otherTeamType = AppointmentType::factory()->create();
+    AppointmentTypeDate::factory()->for($otherTeamType->team)->for($otherTeamType)->create(['date' => '2026-10-01']);
+
+    $component = Livewire::test('pages::appointments.create')
+        ->set('appointmentTypeId', (string) $types[$type]->id)
+        ->call('selectAssistedPerson', AssistedPerson::factory()->for($team)->create()->id)
+        ->set('scheduledOn', $date);
+
+    if ($error === null) {
+        $component->assertDontSeeHtml('data-test="appointment-scheduled-day-blocked"')
+            ->call('createAppointment')
+            ->assertHasNoErrors();
+
+        expect($team->appointments()->sole()->scheduled_on->toDateString())->toBe($date);
+
+        return;
+    }
+
+    $component->assertSeeHtml('data-test="appointment-scheduled-day-blocked"')
+        ->assertSee($error)
+        ->call('createAppointment')
+        ->assertHasErrors('scheduledOn');
+
+    expect($team->appointments()->count())->toBe(0);
+})->with([
+    'another type on the reserved date' => ['Passe', '2026-09-30', 'Esta data é reservada para HP.'],
+    'another type on a date only another team reserves' => ['Passe', '2026-10-01', null],
+    'the type on its date, off its weekdays' => ['HP', '2026-09-30', null],
+    'the type off its calendar' => ['HP', '2026-10-02', 'HP só pode ser agendado nas datas do seu calendário.'],
+]);
+
+test('a type whose calendar is over cannot be scheduled until it gets new dates', function () {
+    $this->travelTo('2026-09-28');
+    [, $team] = actingAsTeamMember(TeamRole::Member);
+    $type = AppointmentType::factory()->for($team)->create(['name' => 'RLP']);
+    AppointmentTypeDate::factory()->for($team)->for($type)->create(['date' => '2026-06-24']);
+
+    Livewire::test('pages::appointments.create')
+        ->set('appointmentTypeId', (string) $type->id)
+        ->call('selectAssistedPerson', AssistedPerson::factory()->for($team)->create()->id)
+        ->assertSee('que não tem próximas datas.')
+        ->call('createAppointment')
+        ->assertHasErrors('scheduledOn');
+});
+
+test('an appointment already on a date later reserved can be edited there but not moved to another reserved one', function () {
+    $this->travelTo('2026-09-28');
+    [, $team] = actingAsTeamMember(TeamRole::Member);
+    $reservedType = AppointmentType::factory()->for($team)->create();
+    AppointmentTypeDate::factory()->for($team)->for($reservedType)->createMany([['date' => '2026-09-30'], ['date' => '2026-10-07']]);
+    $appointment = Appointment::factory()->for($team)->create([
+        'appointment_type_id' => AppointmentType::factory()->for($team),
+        'assisted_person_id' => AssistedPerson::factory()->for($team),
+        'scheduled_on' => '2026-09-30',
+    ]);
+
+    Livewire::test('pages::appointments.edit', ['appointment' => $appointment])
+        ->set('notes', 'Vem acompanhada.')
+        ->call('updateAppointment')
+        ->assertHasNoErrors();
+
+    Livewire::test('pages::appointments.edit', ['appointment' => $appointment->fresh()])
+        ->set('scheduledOn', '2026-10-07')
+        ->call('updateAppointment')
+        ->assertHasErrors('scheduledOn');
+
+    expect($appointment->fresh())
+        ->notes->toBe('Vem acompanhada.')
+        ->scheduled_on->toDateString()->toBe('2026-09-30');
 });
 
 test('the form shows how many appointments of the type the chosen date has and the places left', function () {

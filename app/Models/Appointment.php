@@ -420,6 +420,14 @@ class Appointment extends Model
     }
 
     /**
+     * Determine whether the appointment already is of the given type on the given day.
+     */
+    public function isScheduledAs(CarbonInterface $day, int $appointmentTypeId): bool
+    {
+        return $this->appointment_type_id === $appointmentTypeId && $this->scheduled_on->isSameDay($day);
+    }
+
+    /**
      * Scope the query to appointments scheduled on the given day.
      *
      * @param  Builder<self>  $query

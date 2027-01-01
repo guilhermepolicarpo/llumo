@@ -12,6 +12,7 @@
 
             <flux:navlist.group :heading="__('Attendance')" class="grid mt-2">
                 <flux:navlist.item :href="route('team-settings.appointment-types')" wire:navigate data-test="team-settings-nav-appointment-types">{{ __('Appointment types') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('team-settings.appointment-calendar')" wire:navigate data-test="team-settings-nav-appointment-calendar">{{ __('Appointment calendar') }}</flux:navlist.item>
                 @foreach (Catalog::cases() as $catalog)
                     <flux:navlist.item :href="$catalog->url()" wire:navigate data-test="team-settings-nav-{{ $catalog->value }}">{{ $catalog->label() }}</flux:navlist.item>
                 @endforeach

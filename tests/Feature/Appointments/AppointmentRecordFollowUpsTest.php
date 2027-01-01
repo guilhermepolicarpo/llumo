@@ -6,6 +6,7 @@ use App\Enums\Weekday;
 use App\Models\Appointment;
 use App\Models\AppointmentRecord;
 use App\Models\AppointmentType;
+use App\Models\AppointmentTypeDate;
 use App\Models\Mentor;
 use App\Models\Team;
 use App\Models\User;
@@ -783,4 +784,58 @@ test('the record lists the times beside the calendar of its follow-ups only', fu
         ->set('form.returnAt', '2026-10-07')
         ->assertSeeHtml('data-test="calendar-time"')
         ->assertSeeHtml('99/99/9999 99:99');
+});
+
+test('follow-ups cannot be scheduled on dates reserved for another type', function () {
+    [$component, $appointment, $team] = attendRecordAppointment();
+    $reservedType = AppointmentType::factory()->for($team)->create(['name' => 'Intervenção']);
+    AppointmentTypeDate::factory()->for($team)->for($reservedType)->create(['date' => '2026-09-30']);
+
+    $component
+        ->set('form.infiltrationSite', 'Braço')
+        ->set('form.removalAppointmentTypeId', (string) AppointmentType::factory()->for($team)->create()->id)
+        ->set('form.infiltrationRemoveAt', '2026-09-30 18:30')
+        ->set('form.returnAt', '2026-09-30')
+        ->assertSeeHtml(['data-test="appointment-record-removal-day-blocked"', 'data-test="appointment-record-return-day-blocked"'])
+        ->call('save')
+        ->assertHasErrors(['form.infiltrationRemoveAt', 'form.returnAt'])
+        ->set('form.scheduleRemoval', false)
+        ->set('form.infiltrationRemoveAt', '2026-09-30')
+        ->set('form.returnAt', '2026-10-01')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(followUpsOf($appointment)->sole()->scheduled_on->toDateString())->toBe('2026-10-01');
+});
+
+test('a return already scheduled stays on a date reserved afterwards when the record is saved again', function () {
+    [$component, $appointment, $team] = attendRecordAppointment();
+    $component->set('form.returnAt', '2026-09-30')->call('save')->assertHasNoErrors();
+    AppointmentTypeDate::factory()->for($team)->for(AppointmentType::factory()->for($team))->createMany([['date' => '2026-09-30'], ['date' => '2026-10-07']]);
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $appointment->fresh()])
+        ->set('form.observations', 'Melhorou.')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    Livewire::test('pages::appointments.attend', ['appointment' => $appointment->fresh()])
+        ->set('form.returnAt', '2026-10-07')
+        ->call('save')
+        ->assertHasErrors('form.returnAt');
+
+    expect(followUpsOf($appointment)->sole()->scheduled_on->toDateString())->toBe('2026-09-30');
+});
+
+test('the suggested follow-up dates follow the calendar of their type and skip the dates of the others', function () {
+    [$component, $appointment, $team] = attendRecordAppointment();
+    $removalType = AppointmentType::factory()->for($team)->create();
+    AppointmentTypeDate::factory()->for($team)->for($removalType)->createMany([['date' => '2026-10-02'], ['date' => '2026-09-25']]);
+    AppointmentTypeDate::factory()->for($team)->for(AppointmentType::factory()->for($team))->create(['date' => '2026-10-05']);
+
+    $component
+        ->set('form.removalAppointmentTypeId', (string) $removalType->id)
+        ->set('form.infiltrationSite', 'Braço')
+        ->assertSet('form.infiltrationRemoveAt', '2026-09-25')
+        ->call('setReturnInDays', 15)
+        ->assertSet('form.returnAt', '2026-10-06');
 });

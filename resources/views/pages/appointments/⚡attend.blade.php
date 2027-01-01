@@ -572,8 +572,12 @@ new class extends Component
                             </div>
                         </div>
 
-                        @if ($warning = $this->removalDayWarning)
-                            <flux:callout variant="warning" icon="exclamation-triangle" icon:variant="outline" :heading="$warning" data-test="appointment-record-removal-day-not-offered" />
+                        @if ($alert = $this->removalDayAlert)
+                            @if ($alert['block'])
+                                <x-pages::appointments.day-blocked :block="$alert['block']" test-prefix="appointment-record-removal-day" />
+                            @else
+                                <flux:callout variant="warning" icon="exclamation-triangle" icon:variant="outline" :heading="$alert['warning']" data-test="appointment-record-removal-day-not-offered" />
+                            @endif
                         @endif
                     </div>
 
@@ -614,7 +618,9 @@ new class extends Component
                                     </flux:field>
 
                                     @if ($occupancy = $this->returnDayOccupancy)
-                                        @if ($occupancy['warning'])
+                                        @if ($occupancy['block'])
+                                            <x-pages::appointments.day-blocked :block="$occupancy['block']" test-prefix="appointment-record-return-day" />
+                                        @elseif ($occupancy['warning'])
                                             <flux:callout variant="warning" icon="exclamation-triangle" icon:variant="outline" :heading="$occupancy['warning']" data-test="appointment-record-return-day-not-offered" />
                                         @else
                                             <x-pages::appointments.day-occupancy :occupancy="$occupancy" test-prefix="appointment-record-return-day" />

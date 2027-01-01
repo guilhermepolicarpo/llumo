@@ -1,4 +1,4 @@
-@props(['appointmentTypes', 'weekdayRestrictedTypes', 'dayOccupancy', 'modes', 'selectedAssistedPerson', 'assistedPersonSearch', 'assistedPersonSuggestions'])
+@props(['appointmentTypes', 'weekdayRestrictedTypes', 'dayOccupancy', 'dayBlock', 'modes', 'selectedAssistedPerson', 'assistedPersonSearch', 'assistedPersonSuggestions'])
 
 <flux:fieldset>
     <div class="grid gap-6 sm:grid-cols-2">
@@ -70,6 +70,18 @@
             }"
         >
             <x-date-input wire:model.live="scheduledOn" :label="__('Date')" :min="today()->toDateString()" required data-test="appointment-scheduled-on-input" />
+
+            @if ($dayBlock)
+                <x-pages::appointments.day-blocked :block="$dayBlock" test-prefix="appointment-scheduled-day">
+                    <x-slot:dates>
+                        @foreach ($dayBlock['dates'] as $date)
+                            <flux:button size="xs" x-on:click="$wire.set('scheduledOn', {{ Js::from($date) }})" data-test="appointment-calendar-date">
+                                {{ App\Enums\Weekday::of(Date::parse($date))->shortLabel() }}, {{ Date::parse($date)->format('d/m') }}
+                            </flux:button>
+                        @endforeach
+                    </x-slot:dates>
+                </x-pages::appointments.day-blocked>
+            @endif
 
             <template x-if="restrictedType && isOffered">
                 <flux:text class="text-sm" x-text="restrictedType.hint" data-test="appointment-scheduled-on-weekdays-hint" />

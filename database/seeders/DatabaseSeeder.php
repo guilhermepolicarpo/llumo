@@ -9,6 +9,7 @@ use App\Enums\Weekday;
 use App\Livewire\Forms\AppointmentRecordForm;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\AppointmentTypeDate;
 use App\Models\AssistedPerson;
 use App\Models\FluidicRemedy;
 use App\Models\Guidance;
@@ -254,6 +255,13 @@ class DatabaseSeeder extends Seeder
             ));
 
         $this->fillHealingTreatmentDays($team, $healingTreatment, $assistedPeople, $memberIds);
+
+        // The seeded returns and removals end before the fifth week, so nothing else falls on the reserved Wednesdays.
+        foreach ([5, 9, 13, 17, 21] as $weeksAhead) {
+            AppointmentTypeDate::factory()->for($team)->for($spiritualIntervention)->create([
+                'date' => today()->next(CarbonInterface::WEDNESDAY)->addWeeks($weeksAhead)->toDateString(),
+            ]);
+        }
 
         $this->callWith(LibrarySeeder::class, ['team' => $team, 'assistedPeople' => $assistedPeople, 'memberIds' => $memberIds]);
     }

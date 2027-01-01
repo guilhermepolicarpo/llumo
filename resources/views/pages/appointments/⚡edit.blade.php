@@ -8,6 +8,7 @@ use App\Concerns\ReturnsToAppointmentsList;
 use App\Enums\AppointmentAction;
 use App\Models\Appointment;
 use App\Rules\AppointmentRules;
+use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
@@ -76,6 +77,14 @@ new class extends Component
         return $this->appointment->id;
     }
 
+    /**
+     * The appointment being edited may stay on a date that was reserved for another type after it was scheduled.
+     */
+    protected function keepsSchedule(CarbonInterface $scheduledOn, int $appointmentTypeId): bool
+    {
+        return $this->appointment->isScheduledAs($scheduledOn, $appointmentTypeId);
+    }
+
     public function render()
     {
         return $this->view()->title(__('Edit appointment'));
@@ -92,6 +101,7 @@ new class extends Component
             :appointment-types="$this->appointmentTypes"
             :weekday-restricted-types="$this->weekdayRestrictedAppointmentTypes"
             :day-occupancy="$this->scheduledDayOccupancy"
+            :day-block="$this->scheduledDayBlock"
             :modes="$this->modes"
             :selected-assisted-person="$this->selectedAssistedPerson"
             :assisted-person-search="$assistedPersonSearch"
