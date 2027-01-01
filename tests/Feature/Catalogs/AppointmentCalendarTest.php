@@ -35,7 +35,7 @@ test('admins set the dates of several types at once, keeping the past ones', fun
         ->set('dates', ['2027-01-06' => (string) $hp->id, '2027-01-15' => (string) $rlp->id, '2027-01-27' => (string) $rlp->id])
         ->call('saveDates')
         ->assertHasNoErrors()
-        ->assertSee('Janeiro 2027');
+        ->assertSee('Janeiro de 2027');
 
     expect(reservedDatesOf($team))->toBe([
         '2026-12-16' => 'HP',

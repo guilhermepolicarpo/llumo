@@ -5,7 +5,7 @@
  * The value maps 'Y-m-d' days to type ids, bound to Livewire through x-modelable, so the dates of every type are marked
  * in one go and saved together. Dates are handled as in the shared month calendar (resources/js/calendar.js).
  */
-import { addMonths, capitalize, dayReachedBy, daysOfWeeksIn, makeFormatter, narrowWeekdays } from './calendar';
+import { addMonths, capitalize, dayReachedBy, daysOfWeeksIn, makeFormatter, narrowWeekdays, shortWeekday } from './calendar';
 
 export default function registerReservedDates(Alpine) {
     Alpine.data('reservedDates', ({ today, locale, names }) => {
@@ -61,7 +61,7 @@ export default function registerReservedDates(Alpine) {
 
             /** @param {string} iso */
             shortLabel(iso) {
-                return `${capitalize(format(iso, { weekday: 'short' }).replace(/\.$/, ''))}, ${format(iso, { day: '2-digit', month: '2-digit' })}`;
+                return `${shortWeekday(format, iso)}, ${format(iso, { day: '2-digit', month: '2-digit' })}`;
             },
 
             /** @param {number} months */
@@ -77,15 +77,12 @@ export default function registerReservedDates(Alpine) {
                     return;
                 }
 
-                const value = { ...this.value };
-
                 if (day.chosen) {
-                    delete value[day.iso];
+                    this.unmark(day.iso);
                 } else {
-                    value[day.iso] = this.typeId;
+                    this.value = { ...this.value, [day.iso]: this.typeId };
                 }
 
-                this.value = value;
                 this.focused = day.iso;
             },
 

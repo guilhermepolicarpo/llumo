@@ -72,7 +72,7 @@
             <x-date-input wire:model.live="scheduledOn" :label="__('Date')" :min="today()->toDateString()" required data-test="appointment-scheduled-on-input" />
 
             @if ($dayBlock)
-                <x-pages::appointments.day-blocked :block="$dayBlock" test-prefix="appointment-scheduled-day">
+                <x-pages::appointments.day-alert :alert="$dayBlock" test-prefix="appointment-scheduled-day">
                     <x-slot:dates>
                         @foreach ($dayBlock['dates'] as $date)
                             <flux:button size="xs" x-on:click="$wire.set('scheduledOn', {{ Js::from($date) }})" data-test="appointment-calendar-date">
@@ -80,7 +80,7 @@
                             </flux:button>
                         @endforeach
                     </x-slot:dates>
-                </x-pages::appointments.day-blocked>
+                </x-pages::appointments.day-alert>
             @endif
 
             <template x-if="restrictedType && isOffered">

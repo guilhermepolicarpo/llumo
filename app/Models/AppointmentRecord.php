@@ -83,6 +83,15 @@ class AppointmentRecord extends Model
     ];
 
     /**
+     * Determine whether returning on the given day is another day than the one saved, so changing only its time does not
+     * count.
+     */
+    public function returnDayChangesTo(?CarbonInterface $day): bool
+    {
+        return $this->getOriginal('return_at')?->toDateString() !== $day?->toDateString();
+    }
+
+    /**
      * Get the appointment this record was filled for.
      *
      * @return BelongsTo<Appointment, $this>

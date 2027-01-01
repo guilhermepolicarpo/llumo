@@ -4,6 +4,7 @@ namespace App\Actions\AppointmentTypes;
 
 use App\Models\AppointmentTypeDate;
 use App\Models\Team;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class SyncReservedDates
@@ -19,32 +20,25 @@ class SyncReservedDates
     public function handle(Team $team, array $typeIdsByDate): array
     {
         return DB::transaction(function () use ($team, $typeIdsByDate): array {
-            $reserved = $team->appointmentTypeDates()
-                ->where('date', '>=', today()->toDateString())
-                ->get()
-                ->keyBy(fn (AppointmentTypeDate $reserved): string => $reserved->date->toDateString());
+            $reserved = $team->appointmentTypeDates()->upcoming()->get();
 
-            $team->appointmentTypeDates()->whereKey($reserved->diffKeys($typeIdsByDate)->modelKeys())->delete();
+            $newTypeIdsByDate = array_diff_assoc($typeIdsByDate, $reserved
+                ->mapWithKeys(fn (AppointmentTypeDate $reserved): array => [$reserved->date->toDateString() => $reserved->appointment_type_id])
+                ->all());
 
-            $newDates = [];
+            $keptDates = array_diff_key($typeIdsByDate, $newTypeIdsByDate);
 
-            foreach ($typeIdsByDate as $date => $appointmentTypeId) {
-                $current = $reserved->get($date);
+            // The dates given to another type are released first, as a team reserves each date only once.
+            $team->appointmentTypeDates()
+                ->whereKey($reserved->reject(fn (AppointmentTypeDate $reserved): bool => isset($keptDates[$reserved->date->toDateString()]))->modelKeys())
+                ->delete();
 
-                if ($current?->appointment_type_id === $appointmentTypeId) {
-                    continue;
-                }
+            $team->appointmentTypeDates()->createMany(Arr::map(
+                $newTypeIdsByDate,
+                fn (int $appointmentTypeId, string $date): array => ['date' => $date, 'appointment_type_id' => $appointmentTypeId],
+            ));
 
-                if ($current !== null) {
-                    $current->update(['appointment_type_id' => $appointmentTypeId]);
-                } else {
-                    $team->appointmentTypeDates()->create(['date' => $date, 'appointment_type_id' => $appointmentTypeId]);
-                }
-
-                $newDates[] = $date;
-            }
-
-            return $newDates;
+            return array_keys($newTypeIdsByDate);
         });
     }
 }

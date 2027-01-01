@@ -113,6 +113,11 @@ export function narrowWeekdays(format) {
     return Array.from({ length: 7 }, (_, index) => format(addDays('2023-01-01', index), { weekday: 'narrow' }));
 }
 
+/** The abbreviated weekday of a day, such as "Sex". @param {ReturnType<typeof makeFormatter>} format @param {string} iso */
+export function shortWeekday(format, iso) {
+    return capitalize(format(iso, { weekday: 'short' }).replace(/\.$/, ''));
+}
+
 /** The days of the weeks of a month, from the Sunday before its first day to the Saturday after its last. @param {string} month 'Y-m' */
 export function daysOfWeeksIn(month) {
     const first = `${month}-01`;

@@ -2,16 +2,16 @@
 
 use App\Actions\AppointmentTypes\RemoveAppointmentTypeCalendar;
 use App\Actions\AppointmentTypes\SyncReservedDates;
+use App\Concerns\FindsTeamAppointmentTypes;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\AppointmentTypeDate;
-use App\Models\Team;
 use App\Rules\AppointmentTypeDateRules;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as SupportCollection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Computed;
@@ -20,6 +20,8 @@ use Livewire\Component;
 
 new class extends Component
 {
+    use FindsTeamAppointmentTypes;
+
     /**
      * The upcoming dates being marked in the flyout, as "Y-m-d", with the id of the type each is reserved for.
      *
@@ -66,8 +68,6 @@ new class extends Component
 
         $newDates = $syncReservedDates->handle($team, array_map(intval(...), $this->dates));
 
-        unset($this->upcomingDates, $this->typesWithCalendar, $this->conflicts);
-
         $conflicts = array_sum(Arr::only($this->conflicts, $newDates));
 
         Flux::modal('reserved-dates')->close();
@@ -105,7 +105,6 @@ new class extends Component
 
         $removeAppointmentTypeCalendar->handle($appointmentType);
 
-        unset($this->upcomingDates, $this->typesWithCalendar, $this->conflicts);
         $this->reset('removingId', 'removingName');
 
         Flux::modal('remove-calendar')->close();
@@ -141,7 +140,7 @@ new class extends Component
     {
         return $this->team()->appointmentTypeDates()
             ->with('appointmentType:id,name')
-            ->where('date', '>=', today()->toDateString())
+            ->upcoming()
             ->orderBy('date')
             ->get();
     }
@@ -154,16 +153,17 @@ new class extends Component
     #[Computed]
     public function conflicts(): array
     {
-        $typeIdsByDate = $this->upcomingDates
-            ->mapWithKeys(fn (AppointmentTypeDate $reserved): array => [$reserved->date->toDateString() => $reserved->appointment_type_id]);
-
         return $this->team()->appointments()
+            ->join('appointment_type_dates as reserved', fn (JoinClause $join) => $join
+                ->on('reserved.team_id', '=', 'appointments.team_id')
+                ->on('reserved.date', '=', 'appointments.scheduled_on'))
+            ->whereColumn('reserved.appointment_type_id', '!=', 'appointments.appointment_type_id')
             ->where('scheduled_on', '>=', today()->toDateString())
             ->takingPlace()
-            ->get(['id', 'scheduled_on', 'appointment_type_id'])
-            ->filter(fn (Appointment $appointment): bool => $typeIdsByDate->has($appointment->scheduled_on->toDateString())
-                && $typeIdsByDate[$appointment->scheduled_on->toDateString()] !== $appointment->appointment_type_id)
-            ->countBy(fn (Appointment $appointment): string => $appointment->scheduled_on->toDateString())
+            ->groupBy('scheduled_on')
+            ->selectRaw('scheduled_on, count(*) as conflicts')
+            ->get()
+            ->mapWithKeys(fn (Appointment $day): array => [$day->scheduled_on->toDateString() => (int) $day->getAttribute('conflicts')])
             ->all();
     }
 
@@ -174,22 +174,7 @@ new class extends Component
      */
     public function months(): SupportCollection
     {
-        return $this->upcomingDates->groupBy(fn (AppointmentTypeDate $reserved): string => Str::ucfirst($reserved->date->translatedFormat('F Y')));
-    }
-
-    /**
-     * Find one of the current team's appointment types, with the team already set for the policy checks.
-     */
-    private function findAppointmentType(?int $appointmentTypeId): AppointmentType
-    {
-        $team = $this->team();
-
-        return $team->appointmentTypes()->findOrFail($appointmentTypeId)->setRelation('team', $team);
-    }
-
-    private function team(): Team
-    {
-        return Auth::user()->currentTeam;
+        return $this->upcomingDates->groupBy(fn (AppointmentTypeDate $reserved): string => Str::ucfirst($reserved->date->translatedFormat('F \d\e Y')));
     }
 
     public function render()

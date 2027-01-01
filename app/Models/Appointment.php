@@ -428,6 +428,18 @@ class Appointment extends Model
     }
 
     /**
+     * Get the appointment of the given type the assisted person already has on the day, apart from the given follow-up,
+     * which becomes the follow-up of this appointment instead of a second one being scheduled.
+     */
+    public function existingFollowUpOn(CarbonInterface $day, int $appointmentTypeId, ?self $followUp): ?self
+    {
+        return self::query()
+            ->where('team_id', $this->team_id)
+            ->sameDayAs($this->assisted_person_id, $appointmentTypeId, $day, $followUp?->id)
+            ->first(['id']);
+    }
+
+    /**
      * Scope the query to appointments scheduled on the given day.
      *
      * @param  Builder<self>  $query

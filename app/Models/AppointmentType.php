@@ -86,7 +86,7 @@ class AppointmentType extends Model
     #[Scope]
     protected function withReservedDates(Builder $query): void
     {
-        $query->with('team.appointmentTypeDates.appointmentType:id,name');
+        $query->with('team.appointmentTypeDates');
     }
 
     /**
@@ -94,7 +94,7 @@ class AppointmentType extends Model
      */
     public function hasCalendar(): bool
     {
-        return in_array($this->id, $this->reservations(), true);
+        return in_array($this->id, $this->team->reservedTypeIdsByDate(), true);
     }
 
     /**
@@ -104,27 +104,29 @@ class AppointmentType extends Model
      */
     public function blockedReasonOn(CarbonInterface $date): ?string
     {
-        $reservedForId = $this->reservations()[$date->toDateString()] ?? null;
-
-        if ($reservedForId === $this->id) {
+        if (! $this->isBlockedOn($date)) {
             return null;
-        }
-
-        if ($this->hasCalendar() && $this->upcomingDates(1) === []) {
-            return __(':type can only be scheduled on the dates of its calendar, which has no upcoming dates.', ['type' => $this->name]);
         }
 
         if ($this->hasCalendar()) {
-            return __(':type can only be scheduled on the dates of its calendar.', ['type' => $this->name]);
+            return $this->upcomingDates(1) === []
+                ? __(':type can only be scheduled on the dates of its calendar, which has no upcoming dates.', ['type' => $this->name])
+                : __(':type can only be scheduled on the dates of its calendar.', ['type' => $this->name]);
         }
 
-        if ($reservedForId === null) {
-            return null;
-        }
+        $reservedFor = $this->team->appointmentTypes()->whereKey($this->team->reservedTypeIdsByDate()[$date->toDateString()])->value('name');
 
-        $reservedFor = $this->team->appointmentTypeDates->firstWhere('appointment_type_id', $reservedForId)->appointmentType;
+        return __('This date is reserved for :type.', ['type' => $reservedFor]);
+    }
 
-        return __('This date is reserved for :type.', ['type' => $reservedFor->name]);
+    /**
+     * Determine whether the date is reserved for another type or, for a type with a calendar, is outside it.
+     */
+    private function isBlockedOn(CarbonInterface $date): bool
+    {
+        $reservedForId = $this->team->reservedTypeIdsByDate()[$date->toDateString()] ?? null;
+
+        return $reservedForId !== $this->id && ($reservedForId !== null || $this->hasCalendar());
     }
 
     /**
@@ -153,7 +155,7 @@ class AppointmentType extends Model
      */
     public function isOfferedOn(CarbonInterface $date): bool
     {
-        if ($this->blockedReasonOn($date) !== null) {
+        if ($this->isBlockedOn($date)) {
             return false;
         }
 
@@ -251,24 +253,12 @@ class AppointmentType extends Model
     private function calendarDatesFrom(CarbonInterface $day): array
     {
         $dates = array_filter(
-            array_keys($this->reservations(), $this->id, true),
+            array_keys($this->team->reservedTypeIdsByDate(), $this->id, true),
             fn (string $date): bool => $date >= $day->toDateString(),
         );
         sort($dates);
 
         return $dates;
-    }
-
-    /**
-     * Get the id of the type each of the team's reserved dates belongs to, keyed by "Y-m-d".
-     *
-     * @return array<string, int>
-     */
-    private function reservations(): array
-    {
-        return once(fn (): array => $this->team->appointmentTypeDates
-            ->mapWithKeys(fn (AppointmentTypeDate $reserved): array => [$reserved->date->toDateString() => $reserved->appointment_type_id])
-            ->all());
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Enums\AppointmentMode;
 use App\Enums\AppointmentStatus;
 use App\Enums\Catalog;
 use App\Models\Appointment;
+use App\Models\AppointmentRecord;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -35,10 +36,21 @@ class AppointmentRecordRules
             'guidanceDetails.*' => ['nullable', 'string', 'max:100'],
             ...static::passPrescriptions($appointment),
             'infiltrationSite' => ['nullable', 'required_with:infiltrationRemoveAt', 'string', 'max:150'],
-            'infiltrationRemoveAt' => ['nullable', Rule::requiredIf($schedulesRemoval), $followUpDate, $afterAppointment, ...($schedulesRemoval ? [static::removalDateAvailable($appointment)] : [])],
+            'infiltrationRemoveAt' => [
+                'nullable',
+                Rule::requiredIf($schedulesRemoval),
+                $followUpDate,
+                $afterAppointment,
+                ...($schedulesRemoval ? [new AppointmentDateAvailable($team, 'removalAppointmentTypeId', fn (CarbonInterface $day, int $typeId): bool => static::keepsRemovalSchedule($appointment, $day, $typeId))] : []),
+            ],
             'scheduleRemoval' => ['boolean'],
             'removalAppointmentTypeId' => [Rule::excludeIf(! $schedulesRemoval), 'required', ...static::appointmentTypeId($appointment)],
-            'returnAt' => ['nullable', $followUpDate, $afterAppointment, static::returnDateAvailable($appointment)],
+            'returnAt' => [
+                'nullable',
+                $followUpDate,
+                $afterAppointment,
+                new AppointmentDateAvailable($team, 'returnAppointmentTypeId', fn (CarbonInterface $day, int $typeId): bool => static::keepsReturnSchedule($appointment, $day, $typeId)),
+            ],
             'returnAppointmentTypeId' => ['exclude_without:returnAt', 'required', ...static::appointmentTypeId($appointment)],
             'observations' => ['nullable', 'string', 'max:5000'],
         ];
@@ -67,30 +79,6 @@ class AppointmentRecordRules
     }
 
     /**
-     * Get the rule that keeps the infiltration removal off the dates its type cannot be scheduled on.
-     */
-    protected static function removalDateAvailable(Appointment $appointment): AppointmentDateAvailable
-    {
-        return new AppointmentDateAvailable(
-            $appointment->team,
-            'removalAppointmentTypeId',
-            fn (CarbonInterface $day, int $appointmentTypeId): bool => static::keepsRemovalSchedule($appointment, $day, $appointmentTypeId),
-        );
-    }
-
-    /**
-     * Get the rule that keeps the return off the dates its type cannot be scheduled on.
-     */
-    protected static function returnDateAvailable(Appointment $appointment): AppointmentDateAvailable
-    {
-        return new AppointmentDateAvailable(
-            $appointment->team,
-            'returnAppointmentTypeId',
-            fn (CarbonInterface $day, int $appointmentTypeId): bool => static::keepsReturnSchedule($appointment, $day, $appointmentTypeId),
-        );
-    }
-
-    /**
      * Determine whether saving the infiltration removal leaves the schedule as it is, as SyncAppointmentRecordFollowUps does.
      */
     public static function keepsRemovalSchedule(Appointment $appointment, CarbonInterface $day, int $appointmentTypeId): bool
@@ -104,13 +92,13 @@ class AppointmentRecordRules
      */
     public static function keepsReturnSchedule(Appointment $appointment, CarbonInterface $day, int $appointmentTypeId): bool
     {
-        $record = $appointment->record;
+        $record = $appointment->record ?? new AppointmentRecord;
 
-        if ($record !== null && $record->returnAppointment === null && $record->return_at?->isSameDay($day)) {
+        if ($record->returnAppointment === null && ! $record->returnDayChangesTo($day)) {
             return true;
         }
 
-        return self::keepsFollowUp($appointment, $record?->returnAppointment, $day, $appointmentTypeId);
+        return self::keepsFollowUp($appointment, $record->returnAppointment, $day, $appointmentTypeId);
     }
 
     /**
@@ -123,9 +111,7 @@ class AppointmentRecordRules
             return true;
         }
 
-        return $appointment->team->appointments()
-            ->sameDayAs($appointment->assisted_person_id, $appointmentTypeId, $day, $followUp?->id)
-            ->exists();
+        return $appointment->existingFollowUpOn($day, $appointmentTypeId, $followUp) !== null;
     }
 
     /**

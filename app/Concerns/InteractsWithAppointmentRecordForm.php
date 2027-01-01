@@ -133,10 +133,10 @@ trait InteractsWithAppointmentRecordForm
     /**
      * Get how many appointments of the return type the chosen return date already has, and how many places are left.
      *
-     * The return this record already scheduled does not take a place. Also carries the warning shown when the return
-     * type does not take place on that weekday, or the block shown when it cannot be scheduled on that date.
+     * The return this record already scheduled does not take a place. Also carries the alert shown when the
+     * return type does not take place on that date.
      *
-     * @return array{count: int, limit: ?int, remaining: ?int, type: string, date: string, warning: ?string, block: array{message: string, blocks: bool}|null}|null
+     * @return array{count: int, limit: ?int, remaining: ?int, type: string, date: string, alert: array{message: string, blocks: bool}|null}|null
      */
     #[Computed]
     public function returnDayOccupancy(): ?array
@@ -150,50 +150,46 @@ trait InteractsWithAppointmentRecordForm
 
         return [
             ...$returnType->occupancyOn($returnOn, $this->appointment->record()->value('return_appointment_id')),
-            'warning' => $returnType->isOfferedOn($returnOn) ? null : $returnType->notOfferedWarning(),
-            'block' => $this->followUpBlock($returnType, $returnOn, fn (): bool => AppointmentRecordRules::keepsReturnSchedule($this->appointment, $returnOn, $returnType->id)),
+            'alert' => $this->followUpAlert($returnType, $returnOn, fn (): bool => AppointmentRecordRules::keepsReturnSchedule($this->appointment, $returnOn, $returnType->id)),
         ];
     }
 
     /**
-     * Get the warning shown when the infiltration removal falls on a weekday its type does not take place, or the block
-     * shown when it cannot be scheduled on that date.
+     * Get the alert shown when the type of the infiltration removal does not take place on its date.
      *
-     * The weekday only warns: the removal can still be scheduled on another one as an exception.
-     *
-     * @return array{warning: ?string, block: array{message: string, blocks: bool}|null}|null
+     * @return array{message: string, blocks: bool}|null
      */
     #[Computed]
     public function removalDayAlert(): ?array
     {
-        if (! $this->form->schedulesRemoval()) {
-            return null;
-        }
-
         $removeOn = $this->followUpDay($this->form->infiltrationRemoveAt);
         $removalType = $this->appointmentType($this->form->removalAppointmentTypeId);
 
-        if ($removeOn === null || $removalType === null || $removalType->isOfferedOn($removeOn)) {
+        if (! $this->form->schedulesRemoval() || $removeOn === null || $removalType === null) {
             return null;
         }
 
-        return [
-            'warning' => $removalType->notOfferedWarning(),
-            'block' => $this->followUpBlock($removalType, $removeOn, fn (): bool => AppointmentRecordRules::keepsRemovalSchedule($this->appointment, $removeOn, $removalType->id)),
-        ];
+        return $this->followUpAlert($removalType, $removeOn, fn (): bool => AppointmentRecordRules::keepsRemovalSchedule($this->appointment, $removeOn, $removalType->id));
     }
 
     /**
-     * Get why a follow-up of the given type cannot be scheduled on the day, which only warns while it keeps the schedule.
+     * Get why a follow-up type does not take place on the day, or null when it does.
+     *
+     * A reserved date blocks the follow-up, unless it keeps the schedule as it is. A weekday only warns, as the follow-up
+     * can still be scheduled on another one as an exception.
      *
      * @param  Closure(): bool  $keepsSchedule
      * @return array{message: string, blocks: bool}|null
      */
-    private function followUpBlock(AppointmentType $appointmentType, CarbonInterface $day, Closure $keepsSchedule): ?array
+    private function followUpAlert(AppointmentType $appointmentType, CarbonInterface $day, Closure $keepsSchedule): ?array
     {
-        $message = $appointmentType->blockedReasonOn($day);
+        $blockedReason = $appointmentType->blockedReasonOn($day);
 
-        return $message === null ? null : ['message' => $message, 'blocks' => ! $keepsSchedule()];
+        return match (true) {
+            $blockedReason !== null => ['message' => $blockedReason, 'blocks' => ! $keepsSchedule()],
+            ! $appointmentType->isOfferedOn($day) => ['message' => $appointmentType->notOfferedWarning(), 'blocks' => false],
+            default => null,
+        };
     }
 
     /**

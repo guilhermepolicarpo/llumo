@@ -201,6 +201,20 @@ class Team extends Model
     }
 
     /**
+     * Get the id of the type each of the team's reserved dates belongs to, keyed by "Y-m-d".
+     *
+     * It is read once per instance, so a team that had its dates changed must be loaded again.
+     *
+     * @return array<string, int>
+     */
+    public function reservedTypeIdsByDate(): array
+    {
+        return once(fn (): array => $this->appointmentTypeDates
+            ->mapWithKeys(fn (AppointmentTypeDate $reserved): array => [$reserved->date->toDateString() => $reserved->appointment_type_id])
+            ->all());
+    }
+
+    /**
      * Get all appointments belonging to this team.
      *
      * @return HasMany<Appointment, $this>

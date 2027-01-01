@@ -4,8 +4,8 @@ namespace App\Concerns;
 
 use App\Enums\AppointmentMode;
 use App\Enums\Weekday;
+use App\Models\Appointment;
 use App\Models\AppointmentType;
-use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -54,7 +54,7 @@ trait InteractsWithAppointmentForm
             return null;
         }
 
-        return $appointmentType->occupancyOn($scheduledOn, $this->occupancyExceptAppointmentId());
+        return $appointmentType->occupancyOn($scheduledOn, $this->editedAppointment()?->id);
     }
 
     /**
@@ -73,7 +73,7 @@ trait InteractsWithAppointmentForm
 
         return $message === null ? null : [
             'message' => $message,
-            'blocks' => ! $this->keepsSchedule($scheduledOn, $appointmentType->id),
+            'blocks' => ! $this->editedAppointment()?->isScheduledAs($scheduledOn, $appointmentType->id),
             'dates' => $appointmentType->upcomingDates(4),
         ];
     }
@@ -123,17 +123,9 @@ trait InteractsWithAppointmentForm
     }
 
     /**
-     * Determine whether the chosen date and type are the ones the appointment being edited already has.
+     * Get the appointment being edited, which does not take a place on the chosen date and may stay on its own.
      */
-    protected function keepsSchedule(CarbonInterface $scheduledOn, int $appointmentTypeId): bool
-    {
-        return false;
-    }
-
-    /**
-     * Get the appointment that does not take a place on the chosen date, such as the one being edited.
-     */
-    protected function occupancyExceptAppointmentId(): ?int
+    protected function editedAppointment(): ?Appointment
     {
         return null;
     }

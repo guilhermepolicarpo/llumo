@@ -8,7 +8,6 @@ use App\Concerns\ReturnsToAppointmentsList;
 use App\Enums\AppointmentAction;
 use App\Models\Appointment;
 use App\Rules\AppointmentRules;
-use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
@@ -69,20 +68,9 @@ new class extends Component
         $this->redirectToAppointmentsList();
     }
 
-    /**
-     * The appointment being edited does not take a place on its own date.
-     */
-    protected function occupancyExceptAppointmentId(): ?int
+    protected function editedAppointment(): Appointment
     {
-        return $this->appointment->id;
-    }
-
-    /**
-     * The appointment being edited may stay on a date that was reserved for another type after it was scheduled.
-     */
-    protected function keepsSchedule(CarbonInterface $scheduledOn, int $appointmentTypeId): bool
-    {
-        return $this->appointment->isScheduledAs($scheduledOn, $appointmentTypeId);
+        return $this->appointment;
     }
 
     public function render()
