@@ -41,6 +41,43 @@ test('admins set the dates of several types at once, sharing days and keeping wh
         ->and(calendarOf($withoutCalendar))->toBe(['2027-01-20']);
 });
 
+test('saving keeps what someone else changed since the panel was opened', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+    $hp = AppointmentType::factory()->for($team)->withCalendar('2027-01-06', '2027-01-08')->create();
+    $rlp = AppointmentType::factory()->for($team)->withCalendar('2027-01-13')->create();
+
+    $component = Livewire::test('pages::catalogs.appointment-calendar')->call('editDates');
+
+    $rlp->dates()->delete();
+    $rlp->dates()->createMany([['date' => '2027-01-15'], ['date' => '2027-01-20']]);
+
+    $component
+        ->set('dates', ['2027-01-06' => [(string) $hp->id], '2027-01-13' => [(string) $rlp->id], '2027-01-20' => [(string) $hp->id, (string) $rlp->id]])
+        ->call('saveDates')
+        ->assertHasNoErrors();
+
+    expect(calendarOf($hp))->toBe(['2027-01-06', '2027-01-20'])
+        ->and(calendarOf($rlp))->toBe(['2027-01-15', '2027-01-20']);
+});
+
+test('a date that clashes with what someone else set since the panel was opened is rejected', function () {
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+    $intervention = AppointmentType::factory()->for($team)->withCalendar('2027-01-20')->exclusive()->create();
+    $hp = AppointmentType::factory()->for($team)->withRecord()->withCalendar()->create();
+
+    $component = Livewire::test('pages::catalogs.appointment-calendar')->call('editDates');
+
+    $hp->dates()->create(['date' => '2027-01-06']);
+
+    $component
+        ->set('dates', ['2027-01-06' => [(string) $intervention->id]])
+        ->call('saveDates')
+        ->assertHasErrors('dates');
+
+    expect(calendarOf($intervention))->toBe(['2027-01-20'])
+        ->and(calendarOf($hp))->toBe(['2027-01-06']);
+});
+
 test('an exclusive type shares its day only with types without a record', function (bool $requiresRecord, bool $exclusiveRequiresRecord) {
     [, $team] = actingAsTeamMember(TeamRole::Admin);
     $exclusive = AppointmentType::factory()->for($team)->withCalendar()->exclusive()->create(['requires_record' => $exclusiveRequiresRecord]);

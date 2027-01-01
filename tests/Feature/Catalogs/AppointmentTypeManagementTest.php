@@ -3,6 +3,7 @@
 use App\Enums\TeamRole;
 use App\Enums\Weekday;
 use App\Models\AppointmentType;
+use App\Models\AppointmentTypeDate;
 use App\Models\User;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -189,9 +190,31 @@ test('a type cannot be changed into one that clashes with another on a shared up
     'made exclusive beside a type with a record' => [[], ['requires_record' => true], ['form.exclusiveDay' => true], true],
     'made exclusive beside a type without a record' => [[], [], ['form.exclusiveDay' => true], false],
     'given a record beside an exclusive type' => [[], ['exclusive_day' => true], ['form.requiresRecord' => true], true],
-    'put back on its calendar beside an exclusive type' => [['uses_calendar' => false, 'requires_record' => true], ['exclusive_day' => true], ['form.schedule' => 'calendar'], true],
+    'put back on its calendar beside an exclusive type' => [['uses_calendar' => false, 'requires_record' => true], ['exclusive_day' => true], ['form.schedule' => 'calendar'], false],
     'beside a type that stopped using its calendar' => [[], ['requires_record' => true, 'uses_calendar' => false], ['form.exclusiveDay' => true], false],
 ]);
+
+test('a type that goes back to its calendar loses only the dates since given to a type it clashes with', function () {
+    $this->travelTo('2027-01-04');
+    [, $team] = actingAsTeamMember(TeamRole::Admin);
+    $intervention = AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-12-30', '2027-01-06', '2027-01-13')->create(['uses_calendar' => false]);
+    $hp = AppointmentType::factory()->for($team)->withRecord()->withCalendar('2026-12-30', '2027-01-06')->create();
+    $removal = AppointmentType::factory()->for($team)->withCalendar('2027-01-13')->create();
+
+    Livewire::test('pages::catalogs.appointment-types')
+        ->call('editAppointmentType', $intervention->id)
+        ->set('form.schedule', 'calendar')
+        ->set('form.exclusiveDay', true)
+        ->call('saveAppointmentType')
+        ->assertHasNoErrors()
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => str_contains($params['slots']['text'], '1 data guardada foi retirada'));
+
+    $datesOf = fn (AppointmentType $type): array => $type->dates()->orderBy('date')->get()->map(fn (AppointmentTypeDate $date): string => $date->date->toDateString())->all();
+
+    expect($datesOf($intervention))->toBe(['2026-12-30', '2027-01-13'])
+        ->and($datesOf($hp))->toBe(['2026-12-30', '2027-01-06'])
+        ->and($datesOf($removal))->toBe(['2027-01-13']);
+});
 
 test('members cannot open the appointment types', function () {
     actingAsTeamMember(TeamRole::Member);

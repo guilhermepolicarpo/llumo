@@ -144,15 +144,37 @@ class AppointmentType extends Model
      */
     public function firstCalendarClash(): ?AppointmentTypeDate
     {
-        $clashingTypes = $this->team->appointmentTypes()->usingCalendar()->get()->filter($this->clashesWith(...));
-
-        return AppointmentTypeDate::query()
+        return $this->clashingDates()
             ->with('appointmentType')
-            ->upcoming()
-            ->whereIn('appointment_type_id', $clashingTypes->modelKeys())
             ->whereIn('date', $this->dates()->select('date'))
             ->orderBy('date')
             ->first();
+    }
+
+    /**
+     * Remove the upcoming dates of this type's calendar that are also in the calendar of a type it clashes with.
+     *
+     * @return int how many dates were removed
+     */
+    public function dropClashingDates(): int
+    {
+        $ids = $this->dates()->upcoming()->whereIn('date', $this->clashingDates()->select('date'))->pluck('id');
+
+        return $this->dates()->whereKey($ids)->delete();
+    }
+
+    /**
+     * Get the upcoming calendar dates of the types this one clashes with.
+     *
+     * @return Builder<AppointmentTypeDate>
+     */
+    private function clashingDates(): Builder
+    {
+        $clashingTypes = $this->team->appointmentTypes()->usingCalendar()->get()->filter($this->clashesWith(...));
+
+        return AppointmentTypeDate::query()
+            ->upcoming()
+            ->whereIn('appointment_type_id', $clashingTypes->modelKeys());
     }
 
     private function isOutsideCalendarOn(CarbonInterface $date): bool

@@ -1218,5 +1218,6 @@
   "Exclusive day": "Dia exclusivo",
   "This type can only be scheduled on the dates set in the appointment calendar, in the center settings.": "Este tipo só pode ser agendado nas datas definidas no calendário de atendimentos, nas configurações do centro.",
   "On the dates of this type, no other type with a record can be scheduled. Types without a record still can.": "Nas datas deste tipo, nenhum outro tipo com ficha pode ser agendado. Os tipos sem ficha continuam liberados.",
-  "A warning is shown when an appointment of this type falls on another day.": "O sistema avisa quando um agendamento deste tipo cair em outro dia."
+  "A warning is shown when an appointment of this type falls on another day.": "O sistema avisa quando um agendamento deste tipo cair em outro dia.",
+  "Appointment type updated. 1 date it had was dropped from its calendar, as it now belongs to another type.|Appointment type updated. :count dates it had were dropped from its calendar, as they now belong to other types.": "Tipo de atendimento atualizado. 1 data guardada foi retirada do calendário, pois agora é de outro tipo.|Tipo de atendimento atualizado. :count datas guardadas foram retiradas do calendário, pois agora são de outros tipos."
 }

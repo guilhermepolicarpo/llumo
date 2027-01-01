@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\AppointmentTypes\SyncCalendarDates;
+use App\Actions\AppointmentTypes\UpdateCalendarDates;
 use App\Models\Team;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 new class extends Component
@@ -25,6 +26,14 @@ new class extends Component
      */
     public array $dates = [];
 
+    /**
+     * The dates as they were when the flyout opened, so only what was changed in it is saved.
+     *
+     * @var array<string, list<string>>
+     */
+    #[Locked]
+    public array $openedDates = [];
+
     public function mount(): void
     {
         Gate::authorize('manage', [AppointmentType::class, $this->team()]);
@@ -35,35 +44,33 @@ new class extends Component
      */
     public function editDates(): void
     {
-        $this->dates = $this->upcomingDates
-            ->groupBy(fn (AppointmentTypeDate $date): string => $date->date->toDateString())
-            ->map(fn (Collection $dates): array => $dates->map(fn (AppointmentTypeDate $date): string => (string) $date->appointment_type_id)->all())
-            ->all();
+        $this->dates = $this->openedDates = $this->savedDates();
         $this->resetValidation();
 
         Flux::modal('calendar-dates')->show();
     }
 
-    public function saveDates(SyncCalendarDates $syncCalendarDates): void
+    public function saveDates(UpdateCalendarDates $updateCalendarDates): void
     {
         $team = $this->team();
 
         Gate::authorize('manage', [AppointmentType::class, $team]);
 
-        $rows = collect($this->dates)
-            ->flatMap(fn (mixed $typeIds, string $date): array => array_map(
-                fn (mixed $typeId): array => ['date' => $date, 'appointment_type_id' => $typeId],
-                Arr::wrap($typeIds),
-            ))
-            ->all();
+        $opened = $this->rowsOf($this->openedDates);
+        $chosen = $this->rowsOf($this->dates);
 
-        if (Validator::make(['dates' => $rows], AppointmentTypeDateRules::all($team))->fails()) {
+        $added = $chosen->diffKeys($opened);
+        $removed = $opened->diffKeys($chosen);
+        $result = $this->rowsOf($this->savedDates())->diffKeys($removed)->union($added);
+
+        if (Validator::make(['dates' => $result->values()->all()], AppointmentTypeDateRules::all($team))->fails()) {
             $this->addError('dates', __('Some dates can no longer be set. Close this panel and try again.'));
 
             return;
         }
 
-        $newDates = $syncCalendarDates->handle($team, $rows);
+        $newDates = $updateCalendarDates->handle($team, $added->values()->all(), $removed->values()->all());
+        unset($this->upcomingDates);
 
         $conflicts = array_sum(Arr::only($this->conflicts, $newDates));
 
@@ -138,6 +145,33 @@ new class extends Component
             fn (AppointmentTypeDate $date): string => Str::ucfirst($date->date->translatedFormat('F \d\e Y')),
             fn (AppointmentTypeDate $date): string => $date->date->toDateString(),
         ]);
+    }
+
+    /**
+     * Get the upcoming dates in the calendars, as "Y-m-d", with the ids of the types that take place on each.
+     *
+     * @return array<string, list<string>>
+     */
+    private function savedDates(): array
+    {
+        return $this->upcomingDates
+            ->groupBy(fn (AppointmentTypeDate $date): string => $date->date->toDateString())
+            ->map(fn (Collection $dates): array => $dates->map(fn (AppointmentTypeDate $date): string => (string) $date->appointment_type_id)->all())
+            ->all();
+    }
+
+    /**
+     * Get one row for each type on each date, keyed by both so sets of dates can be compared.
+     *
+     * @param  array<string, mixed>  $dates
+     * @return SupportCollection<string, array{date: string, appointment_type_id: string}>
+     */
+    private function rowsOf(array $dates): SupportCollection
+    {
+        return collect($dates)->flatMap(fn (mixed $typeIds, string $date): array => Arr::mapWithKeys(
+            Arr::flatten(Arr::wrap($typeIds)),
+            fn (mixed $typeId): array => ["{$date} {$typeId}" => ['date' => $date, 'appointment_type_id' => (string) $typeId]],
+        ));
     }
 
     private function team(): Team

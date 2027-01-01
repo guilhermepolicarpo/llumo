@@ -33,11 +33,14 @@ class CalendarWithoutClash implements DataAwareRule, ValidationRule
     /**
      * Fail when the type, as it is about to be saved, can no longer share one of its upcoming dates with another type.
      *
+     * Dates kept from a calendar the type stopped using are not shown to anyone, so they never fail: the ones that clash
+     * are dropped when the type goes back to its calendar.
+     *
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if ($value !== AppointmentTypeSchedule::Calendar->value) {
+        if ($value !== AppointmentTypeSchedule::Calendar->value || ! $this->appointmentType->uses_calendar) {
             return;
         }
 
