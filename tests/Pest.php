@@ -7,6 +7,7 @@ use App\Models\BookLoan;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -99,4 +100,14 @@ function lendBookTitled(Team $team, string $title, array $attributes = []): Book
     return BookLoan::factory()
         ->for(BookCopy::factory()->for(Book::factory()->for($team)->state(['title' => $title])), 'copy')
         ->create($attributes);
+}
+
+/**
+ * Get the address of the site link carrying the given data-test attribute.
+ */
+function siteLinkHref(TestResponse $response, string $dataTest): string
+{
+    preg_match('/<a href="([^"]+)"[^>]*data-test="'.$dataTest.'"/', (string) $response->getContent(), $matches);
+
+    return $matches[1];
 }

@@ -29,4 +29,17 @@ return [
 
     'open_registration' => (bool) env('LLUMO_OPEN_REGISTRATION', false),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Página de apoio
+    |--------------------------------------------------------------------------
+    |
+    | Quando ligado, o site mostra a página /apoie, com a meta e os custos da
+    | Llumo Cloud, e os links para ela. Deixe desligado na instalação própria:
+    | os custos e o apoio são só da Llumo Cloud.
+    |
+    */
+
+    'support_page' => (bool) env('LLUMO_SUPPORT_PAGE', false),
+
 ];
