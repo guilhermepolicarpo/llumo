@@ -1251,9 +1251,9 @@
   "Support is a voluntary donation, with nothing in return.": "O apoio é uma doação voluntária, sem contrapartida.",
   "Open accounts": "Contas abertas",
   "How much came in, how much went out and how much is left, month by month.": "Quanto entrou, quanto saiu e quanto ficou em caixa, mês a mês.",
-  "The first month appears here as soon as support opens.": "O primeiro mês aparece aqui assim que o apoio abrir.",
-  "Support the developer": "Apoie quem desenvolve",
-  "llumo is created and maintained by Guilherme Policarpo, as a volunteer. If you wish, support this work too through GitHub Sponsors.": "O llumo é criado e mantido por Guilherme Policarpo, de forma voluntária. Se quiser, apoie também esse trabalho pelo GitHub Sponsors.",
+  "The first month appears here as soon as the first support arrives.": "O primeiro mês aparece aqui assim que chegar o primeiro apoio.",
+  "Who receives the support": "Quem recebe o apoio",
+  "llumo is created and maintained by the developer in charge, as a volunteer. The support goes to their account and is used to pay the costs of llumo. Every month, this page shows how much came in and how much was spent.": "O llumo é criado e mantido de forma voluntária pelo desenvolvedor responsável. O apoio vai para a conta dele e é usado para pagar os custos do llumo. Todo mês, a página mostra quanto entrou e quanto foi gasto.",
   "Support on GitHub Sponsors": "Apoiar no GitHub Sponsors",
   "Today, the developer pays all the expenses of the project.": "Hoje, todas as despesas do projeto são pagas pelo desenvolvedor."
 }

@@ -92,10 +92,10 @@
 
     <section class="bg-zinc-50 dark:bg-zinc-900">
         <div class="{{ $container }} {{ $columns }} py-14 lg:py-26">
-            <h2 class="{{ $sectionHeading }}">{{ __('Support the developer') }}</h2>
+            <h2 class="{{ $sectionHeading }}">{{ __('Who receives the support') }}</h2>
 
             <div>
-                <p class="max-w-160 text-[clamp(1.25rem,2vw,1.625rem)] leading-[1.45] tracking-[-0.01em] text-pretty">{{ __('llumo is created and maintained by Guilherme Policarpo, as a volunteer. If you wish, support this work too through GitHub Sponsors.') }}</p>
+                <p class="max-w-160 text-[clamp(1.25rem,2vw,1.625rem)] leading-[1.45] tracking-[-0.01em] text-pretty">{{ __('llumo is created and maintained by the developer in charge, as a volunteer. The support goes to their account and is used to pay the costs of llumo. Every month, this page shows how much came in and how much was spent.') }}</p>
                 <flux:button href="https://github.com/sponsors/guilhermepolicarpo" icon="heart" icon:variant="outline" class="mt-7 h-11! px-5! [&_[data-flux-icon]]:text-accent-content" data-test="support-github-sponsors">{{ __('Support on GitHub Sponsors') }}</flux:button>
                 <p class="mt-5 text-sm leading-5.5 text-pretty text-zinc-500 dark:text-white/70">{{ __('Today, the developer pays all the expenses of the project.') }}</p>
             </div>
@@ -125,7 +125,7 @@
                 <p class="mt-5 max-w-110 text-lg/7 text-pretty text-white/70">{{ __('How much came in, how much went out and how much is left, month by month.') }}</p>
             </div>
 
-            <p class="self-start border-t border-white/30 pt-6 text-xl/7.5 text-pretty">{{ __('The first month appears here as soon as support opens.') }}</p>
+            <p class="self-start border-t border-white/30 pt-6 text-xl/7.5 text-pretty">{{ __('The first month appears here as soon as the first support arrives.') }}</p>
         </section>
     </div>
 </x-site.layout>
