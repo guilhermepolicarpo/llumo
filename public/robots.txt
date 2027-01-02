@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /$
+Allow: /apoie$
 Allow: /build/
 Allow: /favicon
 Allow: /apple-touch-icon.png

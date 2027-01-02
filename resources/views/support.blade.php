@@ -6,7 +6,7 @@
     $sectionHeading = 'text-[clamp(2rem,4.4vw,4rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance';
     $format = fn (int $amount): string => Number::currency($amount, precision: 0);
 
-    // Monthly estimates, in reais. Nothing can be raised until support by PIX opens.
+    // In reais. The costs are monthly estimates, and the raised amount is updated by hand as support arrives through GitHub Sponsors.
     $raised = 0;
     $costs = [
         ['key' => 'hosting', 'amount' => 30, 'color' => 'bg-blue-700 dark:bg-blue-500', 'title' => __('Server, database and domain'), 'description' => __('Billed in dollars. The estimate already leaves room for the exchange rate.')],
