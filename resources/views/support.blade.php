@@ -90,6 +90,17 @@
         </div>
     </section>
 
+    <section class="bg-zinc-50 dark:bg-zinc-900">
+        <div class="{{ $container }} {{ $columns }} py-14 lg:py-26">
+            <h2 class="{{ $sectionHeading }}">{{ __('Support the developer') }}</h2>
+
+            <div>
+                <p class="max-w-160 text-[clamp(1.25rem,2vw,1.625rem)] leading-[1.45] tracking-[-0.01em] text-pretty">{{ __('llumo is created and maintained by Guilherme Policarpo, as a volunteer. If you wish, support this work too through GitHub Sponsors.') }}</p>
+                <flux:button href="https://github.com/sponsors/guilhermepolicarpo" icon="heart" icon:variant="outline" class="mt-7 h-11! px-5! [&_[data-flux-icon]]:text-accent-content" data-test="support-github-sponsors">{{ __('Support on GitHub Sponsors') }}</flux:button>
+            </div>
+        </div>
+    </section>
+
     <div class="dark bg-zinc-950 text-white">
         <section class="{{ $container }} {{ $columns }} pt-16 lg:pt-30">
             <div>
