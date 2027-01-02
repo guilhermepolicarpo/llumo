@@ -3,17 +3,6 @@
 use App\Models\User;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Vite;
-use Illuminate\Testing\TestResponse;
-
-/**
- * Get the address of the site link carrying the given data-test attribute.
- */
-function siteLinkHref(TestResponse $response, string $dataTest): string
-{
-    preg_match('/<a href="([^"]+)"[^>]*data-test="'.$dataTest.'"/', (string) $response->getContent(), $matches);
-
-    return $matches[1];
-}
 
 test('the site runs no database queries and sets no cookies so the CDN can cache it', function () {
     $this->expectsDatabaseQueryCount(0);
@@ -41,13 +30,13 @@ test('the site is the same for guests and signed-in people', function () {
     expect($memberPage)->toBe($guestPage);
 });
 
-test('a copy of the site in the CDN needs no stylesheet file outside of development', function () {
+test('the site links to the stylesheet file instead of carrying the styles in every page', function () {
     Vite::useHotFile(storage_path('framework/testing/no-hot-file'));
 
     $this->get(route('home'))
         ->assertOk()
-        ->assertSeeHtml('<style>')
-        ->assertDontSeeHtml('rel="stylesheet"');
+        ->assertSeeHtml('<link rel="stylesheet" href="'.Vite::asset('resources/css/app.css').'"')
+        ->assertDontSeeHtml('--color-blue-700:');
 });
 
 test('a closed installation sends visitors to llumo cloud and only offers logging in', function () {

@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureTeamMembership;
 use App\Models\Appointment;
 use App\Models\AssistedPerson;
 use App\Models\Team;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Middleware\SetCacheHeaders;
@@ -18,10 +19,17 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Rule;
 
 // The public site is served from the CDN so the server can scale to zero: it must stay out of the web group, since session cookies prevent caching.
-Route::view('/', 'welcome')
-    ->name('home')
-    ->withoutMiddleware('web')
-    ->middleware(SetCacheHeaders::using('public;max_age=300;s_maxage=604800;etag'));
+Route::withoutMiddleware('web')
+    ->middleware(SetCacheHeaders::using('public;max_age=300;s_maxage=604800;etag'))
+    ->group(function () {
+        Route::view('/', 'welcome')->name('home');
+
+        Route::get('apoie', function (): View {
+            abort_unless(config('llumo.support_page'), 404);
+
+            return view('support');
+        })->name('support');
+    });
 
 Route::livewire('onboarding', 'pages::onboarding.index')
     ->middleware(['auth', 'verified'])
