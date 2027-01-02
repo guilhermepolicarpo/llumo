@@ -1,5 +1,3 @@
-@use('Illuminate\Support\Facades\Vite')
-
 @props(['title', 'description', 'url'])
 
 <!DOCTYPE html>
@@ -23,12 +21,7 @@
 
         {{ $head ?? '' }}
 
-        {{-- The styles travel inside the page: a copy cached before a deploy keeps working after the hashed CSS file is gone. --}}
-        @if (Vite::isRunningHot())
-            @vite('resources/css/app.css')
-        @else
-            <style>{!! Vite::content('resources/css/app.css') !!}</style>
-        @endif
+        @vite('resources/css/app.css')
 
         @fluxAppearance
     </head>

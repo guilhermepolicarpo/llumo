@@ -30,13 +30,13 @@ test('the site is the same for guests and signed-in people', function () {
     expect($memberPage)->toBe($guestPage);
 });
 
-test('a copy of the site in the CDN needs no stylesheet file outside of development', function () {
+test('the site links to the stylesheet file instead of carrying the styles in every page', function () {
     Vite::useHotFile(storage_path('framework/testing/no-hot-file'));
 
     $this->get(route('home'))
         ->assertOk()
-        ->assertSeeHtml('<style>')
-        ->assertDontSeeHtml('rel="stylesheet"');
+        ->assertSeeHtml('<link rel="stylesheet" href="'.Vite::asset('resources/css/app.css').'"')
+        ->assertDontSeeHtml('--color-blue-700:');
 });
 
 test('a closed installation sends visitors to llumo cloud and only offers logging in', function () {
