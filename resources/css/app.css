@@ -94,6 +94,11 @@
     }
 }
 
+/* The page width and side margins shared by every block of the public site. */
+@utility site-container {
+    @apply mx-auto w-full max-w-370 px-5 sm:px-8 lg:px-12 xl:px-15;
+}
+
 @layer theme {
     .dark {
         --color-accent: var(--color-blue-600);

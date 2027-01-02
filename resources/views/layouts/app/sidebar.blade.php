@@ -41,7 +41,7 @@
             <flux:spacer />
 
             <flux:sidebar.nav>
-                <flux:sidebar.item icon="folder-git-2" href="https://github.com/guilhermepolicarpo/llumo" target="_blank">
+                <flux:sidebar.item icon="folder-git-2" :href="config('llumo.repository_url')" target="_blank">
                     {{ __('Repository') }}
                 </flux:sidebar.item>
 

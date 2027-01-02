@@ -6,8 +6,8 @@
 @php
     $pageTitle = __('llumo: management system for Spiritist centers');
     $pageDescription = __('Management system for Spiritist centers: assisted persons, appointments, sessions and library in one place. Free software, in the cloud or on your own server.');
-    $repositoryUrl = 'https://github.com/guilhermepolicarpo/llumo';
-    $cloudUrl = 'https://llumo.app.br';
+    $repositoryUrl = config('llumo.repository_url');
+    $cloudUrl = config('llumo.cloud_url');
     $siteUrl = $cloudUrl.'/';
     $structuredData = [
         '@context' => 'https://schema.org',
@@ -21,7 +21,6 @@
         'license' => 'https://opensource.org/licenses/MIT',
         'sameAs' => $repositoryUrl,
     ];
-    $container = 'mx-auto w-full max-w-370 px-5 sm:px-8 lg:px-12 xl:px-15';
     $largeButton = 'h-11! px-5!';
     $railColumns = 'lg:grid-cols-[minmax(0,4fr)_6rem_minmax(0,8fr)] lg:gap-x-6';
     $stepGrid = "grid grid-cols-[0.75rem_minmax(0,1fr)] gap-x-4 gap-y-6 lg:gap-y-0 {$railColumns}";
@@ -29,9 +28,8 @@
     $sectionHeading = 'text-[clamp(1.875rem,3.4vw,3rem)] leading-[1.1] font-medium tracking-tight';
     $railDotMotion = 'motion-safe:animate-dot-light motion-safe:[animation-range:cover_47%_cover_50%] motion-safe:[animation-timeline:view()]';
     $skyItemMotion = 'lg:motion-safe:animate-star-appear lg:motion-safe:[animation-range:cover_calc(15%+var(--x)*.3)_cover_calc(22%+var(--x)*.3)] lg:motion-safe:[animation-timeline:--sky]';
-    $hasOpenRegistration = config('llumo.open_registration');
 
-    $primaryAction = $hasOpenRegistration
+    $primaryAction = config('llumo.open_registration')
         ? ['href' => route('register'), 'icon' => null]
         : ['href' => $cloudUrl, 'icon' => 'arrow-up-right'];
 
@@ -217,7 +215,7 @@
         </p>
     </section>
 
-    <section id="noite" class="{{ $container }}">
+    <section id="noite" class="site-container">
         <div class="flex flex-wrap items-end justify-between gap-x-12 gap-y-3 pb-12 lg:pb-18">
             <h2 class="text-[clamp(2.125rem,4.6vw,4rem)] leading-[1.05] font-medium tracking-[-0.03em]">{{ __('A night at the house') }}</h2>
             <p class="max-w-120 text-zinc-500 text-pretty dark:text-white/70">{{ __("Follow an appointment from the schedule to the assisted person's story. The screens come from llumo itself, with demo data, and the times are examples: each house has its own.") }}</p>
@@ -307,7 +305,7 @@
     </section>
 
     <div class="dark bg-zinc-950 text-white">
-        <div class="{{ $container }}">
+        <div class="site-container">
             <div class="{{ $stepGrid }}" data-site-hour="00:05">
                 <div class="col-start-2 row-start-1 flex flex-col items-start gap-3 pt-21.25 lg:col-start-1 lg:pt-31.25">
                     <p class="{{ $hourClasses }}">00:05</p>
@@ -326,7 +324,7 @@
             </div>
         </div>
 
-        <section id="como-usar" class="{{ $container }} pt-12 pb-24 lg:pt-18 lg:pb-30">
+        <section id="como-usar" class="site-container pt-12 pb-24 lg:pt-18 lg:pb-30">
             <div class="flex flex-wrap items-end justify-between gap-x-12 gap-y-3 pb-12">
                 <h2 class="{{ $sectionHeading }} text-balance">{{ __('The data stays where you choose') }}</h2>
                 <p class="text-white/70">{{ __('Two ways to use llumo, with the same features.') }}</p>
@@ -350,22 +348,15 @@
             </div>
         </section>
 
-        <section class="{{ $container }} pb-24 lg:pb-34">
+        <section class="site-container pb-24 lg:pb-34">
             <div class="grid gap-x-30 gap-y-10 border-t border-white/10 pt-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:pt-18">
                 <h2 class="{{ $sectionHeading }} text-balance">{{ __('What llumo never does') }}</h2>
 
-                <ul class="flex flex-col gap-12">
-                    @foreach ($promises as $promise)
-                        <li>
-                            <h3 class="text-[clamp(1.375rem,2.2vw,1.875rem)] leading-tight font-medium tracking-[-0.015em]">{{ $promise['title'] }}</h3>
-                            <p class="mt-2.5 max-w-170 leading-6.5 text-pretty text-white/70">{{ $promise['description'] }}</p>
-                        </li>
-                    @endforeach
-                </ul>
+                <x-site.promises :promises="$promises" class="gap-12" />
             </div>
         </section>
 
-        <section id="software-livre" class="{{ $container }} pb-24 lg:pb-34">
+        <section id="software-livre" class="site-container pb-24 lg:pb-34">
             <h2 class="max-w-275 text-[clamp(2.125rem,5.4vw,4.75rem)] leading-[1.03] font-medium tracking-[-0.03em] text-balance">
                 {{ __('The data belongs to the house.') }}
                 <span class="text-blue-300">{{ __('The code belongs to everyone.') }}</span>
@@ -416,7 +407,7 @@
             </div>
         </section>
 
-        <section id="roadmap" class="{{ $container }} pb-16 lg:pb-30">
+        <section id="roadmap" class="site-container pb-16 lg:pb-30">
             <div class="flex flex-wrap items-end justify-between gap-x-12 gap-y-3 border-t border-white/10 pt-12 pb-8 lg:pt-18">
                 <h2 class="{{ $sectionHeading }}">{{ __('What is still to come') }}</h2>
                 <p class="max-w-120 text-pretty text-white/70">

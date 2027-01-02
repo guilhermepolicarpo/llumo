@@ -3,7 +3,7 @@
 @props(['raised', 'goal'])
 
 @php
-    $format = fn (int $amount): string => Number::currency($amount, in: 'BRL', locale: app()->getLocale(), precision: 0);
+    $format = fn (int $amount): string => Number::currency($amount, precision: 0);
     $rays = 8;
     $litRays = min($raised / $goal, 1) * $rays;
 @endphp

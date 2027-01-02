@@ -1,6 +1,5 @@
 @php
-    $repositoryUrl = 'https://github.com/guilhermepolicarpo/llumo';
-    $container = 'mx-auto w-full max-w-370 px-5 sm:px-8 lg:px-12 xl:px-15';
+    $repositoryUrl = config('llumo.repository_url');
 
     // The sections live on the home page: from any other page, their links have to go back there.
     $homeUrl = request()->routeIs('home') ? '' : route('home');
@@ -14,12 +13,9 @@
     ];
 @endphp
 
-<header class="{{ $container }} relative flex flex-wrap items-center justify-between gap-x-8 gap-y-4 py-5 lg:grid lg:grid-cols-[1fr_auto_1fr]">
-    <a href="{{ route('home') }}" class="flex items-center gap-2.5 justify-self-start" data-test="site-logo">
-        <span class="flex size-8 items-center justify-center rounded-md bg-white text-blue-700">
-            <x-app-logo-icon aria-hidden="true" class="size-5 fill-none stroke-current" />
-        </span>
-        <span class="text-lg font-bold">{{ config('app.name', 'Laravel') }}</span>
+<header class="site-container relative flex flex-wrap items-center justify-between gap-x-8 gap-y-4 py-5 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+    <a href="{{ route('home') }}" class="justify-self-start" data-test="site-logo">
+        <x-site.brand />
     </a>
 
     <flux:navbar :aria-label="__('Site sections')" class="hidden py-0! lg:flex">

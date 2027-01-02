@@ -42,4 +42,18 @@ return [
 
     'support_page' => (bool) env('LLUMO_SUPPORT_PAGE', false),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Endereços do projeto
+    |--------------------------------------------------------------------------
+    |
+    | O repositório do código e o endereço da Llumo Cloud. São os mesmos em
+    | qualquer instalação, por isso não vêm do ambiente.
+    |
+    */
+
+    'repository_url' => 'https://github.com/guilhermepolicarpo/llumo',
+
+    'cloud_url' => 'https://llumo.app.br',
+
 ];

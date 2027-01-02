@@ -1,7 +1,6 @@
 @php
-    $repositoryUrl = 'https://github.com/guilhermepolicarpo/llumo';
-    $cloudUrl = 'https://llumo.app.br';
-    $container = 'mx-auto w-full max-w-370 px-5 sm:px-8 lg:px-12 xl:px-15';
+    $repositoryUrl = config('llumo.repository_url');
+    $cloudUrl = config('llumo.cloud_url');
 
     // The sections live on the home page: from any other page, their links have to go back there.
     $homeUrl = request()->routeIs('home') ? '' : route('home');
@@ -40,15 +39,10 @@
 @endphp
 
 <footer class="dark bg-blue-700 text-white">
-    <div class="{{ $container }} pt-16 pb-8">
+    <div class="site-container pt-16 pb-8">
         <div class="grid grid-cols-[repeat(auto-fit,minmax(min(12.5rem,100%),1fr))] gap-x-12 gap-y-10">
             <div class="max-w-105">
-                <div class="flex items-center gap-2.5">
-                    <span class="flex size-8 items-center justify-center rounded-md bg-white text-blue-700">
-                        <x-app-logo-icon aria-hidden="true" class="size-5 fill-none stroke-current" />
-                    </span>
-                    <span class="text-lg font-bold">{{ config('app.name', 'Laravel') }}</span>
-                </div>
+                <x-site.brand />
                 <p class="mt-4 text-pretty">{{ __('Management for Spiritist centers: free, in the cloud or on your server, and made with care.') }}</p>
             </div>
 

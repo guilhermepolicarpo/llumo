@@ -29,6 +29,7 @@
         <env name="DB_URL" value=""/>
         <env name="LLUMO_ALLOW_CENTER_CREATION" value="false"/>
         <env name="LLUMO_OPEN_REGISTRATION" value="false"/>
+        <env name="LLUMO_SUPPORT_PAGE" value="false"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

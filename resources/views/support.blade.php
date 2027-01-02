@@ -2,10 +2,9 @@
 
 {{-- This page is cached by the CDN: it can't depend on the session or the database, only on how the installation is configured. --}}
 @php
-    $container = 'mx-auto w-full max-w-370 px-5 sm:px-8 lg:px-12 xl:px-15';
     $columns = 'grid gap-x-24 gap-y-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]';
     $sectionHeading = 'text-[clamp(2rem,4.4vw,4rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance';
-    $format = fn (int $amount): string => Number::currency($amount, in: 'BRL', locale: app()->getLocale(), precision: 0);
+    $format = fn (int $amount): string => Number::currency($amount, precision: 0);
 
     // Monthly estimates, in reais. Nothing can be raised until support by PIX opens.
     $raised = 0;
@@ -26,12 +25,12 @@
 <x-site.layout
     :title="__('Support llumo: goal and costs')"
     :description="__('llumo is free for Spiritist centers. See how much it costs to keep it running and where each real goes.')"
-    url="https://llumo.app.br/apoie"
+    :url="config('llumo.cloud_url').route('support', absolute: false)"
 >
     <section class="dark bg-blue-700 text-white">
         <x-site.header />
 
-        <div class="{{ $container }} grid items-center gap-x-16 gap-y-12 pt-8 pb-14 lg:grid-cols-[minmax(0,13fr)_minmax(0,11fr)] lg:pt-14 lg:pb-22">
+        <div class="site-container grid items-center gap-x-16 gap-y-12 pt-8 pb-14 lg:grid-cols-[minmax(0,13fr)_minmax(0,11fr)] lg:pt-14 lg:pb-22">
             <div>
                 <h1 class="motion-safe:animate-hero-enter text-[clamp(2.375rem,5.1vw,4.625rem)] leading-[1.02] font-medium tracking-[-0.035em] text-balance">
                     {{ __('Keep llumo lit') }}
@@ -55,7 +54,7 @@
         </div>
     </section>
 
-    <section id="custos" class="{{ $container }} {{ $columns }} py-16 lg:py-30">
+    <section id="custos" class="site-container {{ $columns }} py-16 lg:py-30">
         <div>
             <h2 class="{{ $sectionHeading }}">{{ __('What the :goal pays for', ['goal' => $format($goal)]) }}</h2>
             <p class="mt-5 max-w-110 text-lg/7 text-pretty text-zinc-500 dark:text-white/70">{{ __('The server comes first. The WhatsApp notices start when the support covers the messages, with the same quota for each house.') }}</p>
@@ -91,7 +90,7 @@
     </section>
 
     <section class="bg-zinc-50 dark:bg-zinc-900">
-        <div class="{{ $container }} {{ $columns }} py-14 lg:py-26">
+        <div class="site-container {{ $columns }} py-14 lg:py-26">
             <h2 class="{{ $sectionHeading }}">{{ __('Who receives the support') }}</h2>
 
             <div>
@@ -103,23 +102,16 @@
     </section>
 
     <div class="dark bg-zinc-950 text-white">
-        <section class="{{ $container }} {{ $columns }} pt-16 lg:pt-30">
+        <section class="site-container {{ $columns }} pt-16 lg:pt-30">
             <div>
                 <h2 class="{{ $sectionHeading }}">{{ __('What support does not change') }}</h2>
                 <p class="mt-5 max-w-110 text-lg/7 text-pretty text-white/70">{{ __('Support is a voluntary donation, with nothing in return.') }}</p>
             </div>
 
-            <ul class="flex flex-col gap-10">
-                @foreach ($promises as $promise)
-                    <li>
-                        <h3 class="text-[clamp(1.375rem,2.2vw,1.875rem)] leading-tight font-medium tracking-[-0.015em]">{{ $promise['title'] }}</h3>
-                        <p class="mt-2.5 max-w-170 leading-6.5 text-pretty text-white/70">{{ $promise['description'] }}</p>
-                    </li>
-                @endforeach
-            </ul>
+            <x-site.promises :promises="$promises" class="gap-10" />
         </section>
 
-        <section class="{{ $container }} {{ $columns }} pt-18 pb-16 lg:pt-34 lg:pb-30">
+        <section class="site-container {{ $columns }} pt-18 pb-16 lg:pt-34 lg:pb-30">
             <div>
                 <h2 class="{{ $sectionHeading }}">{{ __('Open accounts') }}</h2>
                 <p class="mt-5 max-w-110 text-lg/7 text-pretty text-white/70">{{ __('How much came in, how much went out and how much is left, month by month.') }}</p>
